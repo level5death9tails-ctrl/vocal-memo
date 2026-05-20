@@ -1,4 +1,5 @@
 .env
+node_modules/
 __pycache__/
 .streamlit/
 .venv/
@@ -6,4 +7,3 @@ venv/
 dist/
 build/
 *.pyc
-
