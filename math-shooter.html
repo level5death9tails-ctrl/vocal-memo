@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>計算シューティング</title>
+  <style>
+    :root {
+      --bg-top: #dbeafe;
+      --bg-bottom: #fef3c7;
+      --panel: rgba(255, 252, 245, 0.92);
+      --text: #1f2937;
+      --accent: #1d4ed8;
+      --danger: #b91c1c;
+      --good: #047857;
+      --line: rgba(31, 41, 55, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: "Yu Gothic UI", "Hiragino Sans", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top, rgba(255, 255, 255, 0.85), transparent 36%),
+        linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+    }
+
+    .shell {
+      width: min(980px, 100%);
+    }
+
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 14px 18px;
+      border-radius: 18px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: 0 16px 40px rgba(31, 41, 55, 0.08);
+      margin-bottom: 12px;
+    }
+
+    .hud strong {
+      color: var(--accent);
+    }
+
+    .game {
+      position: relative;
+      height: 420px;
+      overflow: hidden;
+      border-radius: 24px;
+      border: 2px solid rgba(29, 78, 216, 0.16);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent 35%),
+        linear-gradient(180deg, #0f172a 0%, #172554 52%, #1e3a8a 100%);
+      box-shadow: 0 24px 60px rgba(31, 41, 55, 0.14);
+    }
+
+    .stars {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(circle at 20px 20px, rgba(255, 255, 255, 0.85) 0 2px, transparent 3px),
+        radial-gradient(circle at 120px 60px, rgba(255, 255, 255, 0.75) 0 1.5px, transparent 2.5px),
+        radial-gradient(circle at 220px 40px, rgba(255, 255, 255, 0.8) 0 2px, transparent 3px);
+      background-size: 260px 120px;
+      background-repeat: repeat;
+      opacity: 0.8;
+    }
+
+    .ship {
+      position: absolute;
+      left: 52px;
+      bottom: 90px;
+      width: 110px;
+      height: 52px;
+      transform-origin: left center;
+      background: linear-gradient(90deg, #f97316, #fb7185);
+      clip-path: polygon(0 50%, 28% 0, 100% 18%, 100% 82%, 28% 100%);
+      box-shadow: 0 0 18px rgba(251, 113, 133, 0.4);
+      transition: box-shadow 0.2s ease, filter 0.2s ease, background 0.2s ease;
+    }
+
+    .ship::before {
+      content: "";
+      position: absolute;
+      right: 14px;
+      top: 16px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fef3c7;
+    }
+
+    .laser {
+      position: absolute;
+      width: 28px;
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #fde68a, #facc15);
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.7);
+    }
+
+    .ship.level-1 {
+      background: linear-gradient(90deg, #22c55e, #38bdf8);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.45);
+    }
+
+    .ship.level-2 {
+      background: linear-gradient(90deg, #a855f7, #ec4899);
+      box-shadow: 0 0 24px rgba(236, 72, 153, 0.5);
+      filter: saturate(1.05);
+    }
+
+    .ship.level-3 {
+      background: linear-gradient(90deg, #facc15, #fb7185);
+      box-shadow: 0 0 28px rgba(250, 204, 21, 0.6);
+      filter: saturate(1.15);
+    }
+
+    .laser.level-1 {
+      width: 34px;
+      height: 5px;
+      background: linear-gradient(90deg, #93c5fd, #22d3ee);
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.75);
+    }
+
+    .laser.level-2 {
+      width: 42px;
+      height: 6px;
+      background: linear-gradient(90deg, #c084fc, #f472b6);
+      box-shadow: 0 0 18px rgba(244, 114, 182, 0.82);
+    }
+
+    .laser.level-3 {
+      width: 50px;
+      height: 8px;
+      background: linear-gradient(90deg, #fde047, #fb7185);
+      box-shadow: 0 0 22px rgba(253, 224, 71, 0.88);
+    }
+
+    .problem {
+      position: absolute;
+      min-width: 118px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      text-align: center;
+      font-size: 1.25rem;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.96);
+      color: #0f172a;
+      border: 2px solid rgba(191, 219, 254, 0.9);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(15, 23, 42, 0.24);
+    }
+
+    .panel {
+      width: min(480px, calc(100% - 32px));
+      padding: 24px;
+      text-align: center;
+      border-radius: 20px;
+      background: rgba(255, 252, 245, 0.95);
+      border: 1px solid var(--line);
+      box-shadow: 0 20px 50px rgba(31, 41, 55, 0.16);
+    }
+
+    .speed-banner {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(250, 204, 21, 0.92);
+      color: #78350f;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      box-shadow: 0 10px 24px rgba(250, 204, 21, 0.25);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+
+    .speed-banner.show {
+      opacity: 1;
+    }
+
+    .panel h1 {
+      margin: 0 0 10px;
+      font-size: 2rem;
+    }
+
+    .panel p {
+      line-height: 1.7;
+      margin: 8px 0;
+    }
+
+    button {
+      margin-top: 12px;
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 24px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      background: #1d4ed8;
+      color: #eff6ff;
+    }
+
+    .controls {
+      margin-top: 12px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 18px;
+      border-radius: 18px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: 0 16px 40px rgba(31, 41, 55, 0.08);
+    }
+
+    .controls input {
+      flex: 1 1 260px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(31, 41, 55, 0.18);
+      font-size: 1rem;
+    }
+
+    .controls .hint {
+      display: flex;
+      align-items: center;
+      color: #374151;
+    }
+
+    .message-good {
+      color: var(--good);
+    }
+
+    .message-bad {
+      color: var(--danger);
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="hud">
+      <div>スコア: <strong id="score">0</strong></div>
+      <div>通過された数: <strong id="misses">0 / 5</strong></div>
+      <div>状態: <strong id="status">待機中</strong></div>
+      <div>最高記録: <strong id="best">0</strong></div>
+    </div>
+
+    <div class="game" id="game">
+      <div class="stars" id="stars"></div>
+      <div class="ship"></div>
+      <div class="speed-banner" id="speedBanner">SPEED UP</div>
+      <div class="overlay" id="overlay">
+        <div class="panel">
+          <h1 id="panelTitle">計算シューティング</h1>
+          <p id="panelText">右から流れてくる計算式を、正しい答えで撃ち落としてください。</p>
+          <p>入力欄に答えを入れて `Enter` を押すと発射します。開始も `Enter` です。</p>
+          <button id="startButton">ゲーム開始</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input id="answerInput" type="number" placeholder="答えを入力して Enter">
+      <div class="hint" id="message">最初は 1 問だけ狙ってみてください。</div>
+    </div>
+  </div>
+
+  <script>
+    const game = document.getElementById("game");
+    const overlay = document.getElementById("overlay");
+    const panelTitle = document.getElementById("panelTitle");
+    const panelText = document.getElementById("panelText");
+    const startButton = document.getElementById("startButton");
+    const answerInput = document.getElementById("answerInput");
+    const scoreLabel = document.getElementById("score");
+    const missesLabel = document.getElementById("misses");
+    const statusLabel = document.getElementById("status");
+    const bestLabel = document.getElementById("best");
+    const messageLabel = document.getElementById("message");
+    const stars = document.getElementById("stars");
+    const speedBanner = document.getElementById("speedBanner");
+    const ship = document.querySelector(".ship");
+
+    let running = false;
+    let score = 0;
+    let bestScore = 0;
+    let misses = 0;
+    let problems = [];
+    let lasers = [];
+    let spawnTimer = 0;
+    let spawnInterval = 95;
+    let speed = 1.45;
+    let animationId = 0;
+    let lastTime = 0;
+    let inputLockedUntil = 0;
+    let audioContext = null;
+    let starOffset = 0;
+    let speedLevel = 0;
+    let bannerTimer = 0;
+    let shipBaseY = 90;
+    let shipTargetY = 90;
+    let firingCooldown = 0;
+    let pendingShot = null;
+
+    function ensureAudio() {
+      if (!audioContext) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+          return null;
+        }
+        audioContext = new AudioContextClass();
+      }
+
+      if (audioContext.state === "suspended") {
+        audioContext.resume();
+      }
+
+      return audioContext;
+    }
+
+    function playTone(frequency, duration, type, volume, sweepTo) {
+      const context = ensureAudio();
+      if (!context) {
+        return;
+      }
+
+      const oscillator = context.createOscillator();
+      const gainNode = context.createGain();
+      const now = context.currentTime;
+
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, now);
+      if (sweepTo) {
+        oscillator.frequency.exponentialRampToValueAtTime(sweepTo, now + duration);
+      }
+
+      gainNode.gain.setValueAtTime(0.0001, now);
+      gainNode.gain.exponentialRampToValueAtTime(volume, now + 0.02);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      oscillator.connect(gainNode);
+      gainNode.connect(context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + duration);
+    }
+
+    function playShotSound() {
+      playTone(620, 0.12, "square", 0.04, 900);
+    }
+
+    function playHitSound() {
+      playTone(880, 0.14, "triangle", 0.04, 1180);
+    }
+
+    function playMissSound() {
+      playTone(190, 0.24, "sawtooth", 0.055, 120);
+    }
+
+    function setMessage(text, className = "") {
+      messageLabel.textContent = text;
+      messageLabel.className = `hint ${className}`.trim();
+    }
+
+    function showSpeedBanner(level) {
+      speedBanner.textContent = `SPEED UP Lv.${level}`;
+      speedBanner.classList.add("show");
+      bannerTimer = 90;
+    }
+
+    function visualLevel() {
+      return Math.min(speedLevel, 3);
+    }
+
+    function updateShipAppearance() {
+      ship.className = "ship";
+      const level = visualLevel();
+      if (level > 0) {
+        ship.classList.add(`level-${level}`);
+      }
+    }
+
+    function isInputLocked() {
+      return Date.now() < inputLockedUntil;
+    }
+
+    function randomInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function createProblemData() {
+      const mode = Math.random() < 0.5 ? "add" : "sub";
+      const a = randomInt(1, 20);
+      const b = randomInt(1, 20);
+
+      if (mode === "add") {
+        return { text: `${a} + ${b}`, answer: a + b };
+      }
+
+      const big = Math.max(a, b);
+      const small = Math.min(a, b);
+      return { text: `${big} - ${small}`, answer: big - small };
+    }
+
+    function currentLevelFromScore() {
+      return Math.floor(score / 100);
+    }
+
+    function createProblem() {
+      const data = createProblemData();
+      const element = document.createElement("div");
+      element.className = "problem";
+      element.textContent = data.text;
+      const x = game.clientWidth + 20;
+      const y = 60 + Math.random() * 200;
+      element.style.left = `${x}px`;
+      element.style.top = `${y}px`;
+      game.appendChild(element);
+      problems.push({
+        element,
+        x,
+        y,
+        width: 132,
+        answer: data.answer
+      });
+    }
+
+    function shipCenterYFromBottom(bottom) {
+      return game.clientHeight - bottom - 26;
+    }
+
+    function targetBottomForProblem(problemY) {
+      return game.clientHeight - (problemY + 26) - 26;
+    }
+
+    function shipLaserY() {
+      return shipCenterYFromBottom(shipBaseY);
+    }
+
+    function createLaser(targetY, answer) {
+      const element = document.createElement("div");
+      element.className = "laser";
+      const level = visualLevel();
+      if (level > 0) {
+        element.classList.add(`level-${level}`);
+      }
+      const x = 150;
+      const y = shipLaserY();
+      element.style.left = `${x}px`;
+      element.style.top = `${y}px`;
+      game.appendChild(element);
+      lasers.push({ element, x, y, targetY: targetY + 26, answer });
+    }
+
+    function removeProblem(index) {
+      problems[index].element.remove();
+      problems.splice(index, 1);
+    }
+
+    function clearStage() {
+      for (const problem of problems) {
+        problem.element.remove();
+      }
+      for (const laser of lasers) {
+        laser.element.remove();
+      }
+      problems = [];
+      lasers = [];
+    }
+
+    function showOverlay(title, text, buttonText) {
+      panelTitle.textContent = title;
+      panelText.textContent = text;
+      startButton.textContent = buttonText;
+      overlay.classList.remove("hidden");
+    }
+
+    function hideOverlay() {
+      overlay.classList.add("hidden");
+    }
+
+    function startGame() {
+      if (isInputLocked()) {
+        return;
+      }
+
+      ensureAudio();
+      clearStage();
+      running = true;
+      score = 0;
+      misses = 0;
+      speed = 1.45;
+      speedLevel = 0;
+      spawnTimer = 0;
+      spawnInterval = 125;
+      lastTime = 0;
+      starOffset = 0;
+      bannerTimer = 0;
+      shipBaseY = 90;
+      shipTargetY = 90;
+      firingCooldown = 0;
+      pendingShot = null;
+      scoreLabel.textContent = "0";
+      missesLabel.textContent = "0 / 5";
+      statusLabel.textContent = "プレイ中";
+      answerInput.value = "";
+      answerInput.focus();
+      setMessage("流れてくる式の答えを入力してください。");
+      hideOverlay();
+      speedBanner.classList.remove("show");
+      ship.style.bottom = `${shipBaseY}px`;
+      updateShipAppearance();
+      cancelAnimationFrame(animationId);
+      animationId = requestAnimationFrame(loop);
+    }
+
+    function endGame() {
+      running = false;
+      inputLockedUntil = Date.now() + 1000;
+      clearStage();
+      bestScore = Math.max(bestScore, score);
+      bestLabel.textContent = String(bestScore);
+      statusLabel.textContent = "ゲームオーバー";
+      playMissSound();
+      showOverlay("ゲームオーバー", `スコアは ${score} でした。もう一度挑戦できます。`, "もう一度遊ぶ");
+      cancelAnimationFrame(animationId);
+    }
+
+    function fireAnswer() {
+      if (!running || isInputLocked()) {
+        return;
+      }
+
+      const value = Number(answerInput.value);
+      if (!Number.isFinite(value)) {
+        setMessage("数字を入力してください。", "message-bad");
+        return;
+      }
+
+      if (pendingShot) {
+        setMessage("いま照準を合わせています。命中を待ってください。", "message-bad");
+        return;
+      }
+
+      const targetIndex = problems.findIndex((problem) => problem.answer === value);
+
+      if (targetIndex >= 0) {
+        const targetProblem = problems[targetIndex];
+        shipTargetY = Math.max(0, Math.min(game.clientHeight - 52, targetBottomForProblem(targetProblem.y)));
+        firingCooldown = 24;
+        pendingShot = { answer: value, targetY: targetProblem.y, targetX: targetProblem.x };
+        setMessage(`正解 ${value}。照準を合わせています。`, "message-good");
+      } else {
+        playShotSound();
+        setMessage(`答え ${value} に合う計算式はありません。`, "message-bad");
+      }
+
+      answerInput.value = "";
+      answerInput.focus();
+    }
+
+    function updateLasers(delta) {
+      for (let i = lasers.length - 1; i >= 0; i -= 1) {
+        const laser = lasers[i];
+        laser.x += 16 * delta;
+        laser.element.style.left = `${laser.x}px`;
+        laser.element.style.top = `${laser.y}px`;
+
+        for (let j = problems.length - 1; j >= 0; j -= 1) {
+          const problem = problems[j];
+          const problemLeft = problem.x;
+          const problemRight = problem.x + problem.width;
+          const problemTop = problem.y;
+          const problemBottom = problem.y + 50;
+          const laserRight = laser.x + 26;
+
+          if (
+            laser.answer === problem.answer &&
+            laserRight >= problemLeft &&
+            laser.x <= problemRight &&
+            laser.y >= problemTop - 6 &&
+            laser.y <= problemBottom + 6
+          ) {
+            removeProblem(j);
+            laser.element.remove();
+            lasers.splice(i, 1);
+            score += 10;
+            scoreLabel.textContent = String(score);
+            setMessage(`正解 ${laser.answer}。計算式を消しました。`, "message-good");
+            playHitSound();
+            break;
+          }
+        }
+
+        if (!lasers[i]) {
+          continue;
+        }
+
+        if (laser.x > game.clientWidth + 40) {
+          laser.element.remove();
+          lasers.splice(i, 1);
+        }
+      }
+    }
+
+    function updateShip(delta) {
+      const gap = shipTargetY - shipBaseY;
+      shipBaseY += gap * 0.22 * delta;
+
+      if (Math.abs(gap) < 0.8) {
+        shipBaseY = shipTargetY;
+      }
+
+      if (firingCooldown > 0) {
+        firingCooldown -= delta;
+      } else {
+        if (pendingShot) {
+          createLaser(pendingShot.targetY, pendingShot.answer);
+          playShotSound();
+          pendingShot = null;
+        }
+      }
+
+      ship.style.bottom = `${shipBaseY}px`;
+    }
+
+    function updateProblems(delta) {
+      for (let i = problems.length - 1; i >= 0; i -= 1) {
+        const problem = problems[i];
+        problem.x -= speed * delta;
+        problem.element.style.left = `${problem.x}px`;
+
+        if (problem.x < 18) {
+          removeProblem(i);
+          misses += 1;
+          missesLabel.textContent = `${misses} / 5`;
+          setMessage("計算式を通してしまいました。", "message-bad");
+
+          if (misses >= 5) {
+            endGame();
+            return;
+          }
+        }
+      }
+    }
+
+    function loop(timestamp) {
+      if (!running) {
+        return;
+      }
+
+      if (!lastTime) {
+        lastTime = timestamp;
+      }
+
+      const delta = Math.min(1.6, (timestamp - lastTime) / 16.67);
+      lastTime = timestamp;
+
+      starOffset -= 0.6 * delta;
+      stars.style.backgroundPositionX = `${starOffset}px`;
+      if (bannerTimer > 0) {
+        bannerTimer -= delta;
+        if (bannerTimer <= 0) {
+          speedBanner.classList.remove("show");
+        }
+      }
+
+      const newLevel = currentLevelFromScore();
+      if (newLevel > speedLevel) {
+        speedLevel = newLevel;
+        speed = 1.45 + speedLevel * 0.45;
+        updateShipAppearance();
+        showSpeedBanner(speedLevel);
+        setMessage(`速度が上がりました。現在 Lv.${speedLevel} です。`, "message-good");
+      }
+
+      spawnTimer += delta;
+      if (spawnTimer >= spawnInterval) {
+        createProblem();
+        spawnTimer = 0;
+        spawnInterval = Math.max(58, 125 - speedLevel * 10) + Math.random() * 18;
+      }
+
+      updateLasers(delta);
+      updateShip(delta);
+      updateProblems(delta);
+
+      animationId = requestAnimationFrame(loop);
+    }
+
+    startButton.addEventListener("click", startGame);
+    answerInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        fireAnswer();
+      }
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !running && !isInputLocked()) {
+        event.preventDefault();
+        startGame();
+      }
+    });
+
+    bestLabel.textContent = "0";
+  </script>
+</body>
+</html>

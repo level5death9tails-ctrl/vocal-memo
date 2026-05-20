@@ -1,0 +1,2553 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>超シンプルなタワーディフェンス</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #101622;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    let w = 0;
+    let h = 0;
+
+    const stageMaps = [
+      {
+        name: "Meadow",
+        skyTop: "#172033",
+        skyBottom: "#0f1420",
+        routes: [
+          [
+            [0.06, 0.20],
+            [0.24, 0.20],
+            [0.24, 0.26],
+            [0.72, 0.26],
+            [0.72, 0.86],
+            [0.96, 0.86],
+          ],
+          [
+            [0.06, 0.20],
+            [0.24, 0.20],
+            [0.24, 0.76],
+            [0.72, 0.76],
+            [0.72, 0.86],
+            [0.96, 0.86],
+          ],
+        ],
+      },
+      {
+        name: "Switchback",
+        skyTop: "#1b2438",
+        skyBottom: "#101521",
+        routes: [
+          [
+            [0.06, 0.18],
+            [0.24, 0.18],
+            [0.24, 0.22],
+            [0.66, 0.22],
+            [0.66, 0.82],
+            [0.94, 0.82],
+            [0.94, 0.90],
+            [0.96, 0.90],
+          ],
+          [
+            [0.06, 0.18],
+            [0.24, 0.18],
+            [0.24, 0.52],
+            [0.62, 0.52],
+            [0.62, 0.30],
+            [0.90, 0.30],
+            [0.90, 0.90],
+            [0.96, 0.90],
+          ],
+        ],
+      },
+      {
+        name: "Fortress",
+        skyTop: "#20293f",
+        skyBottom: "#111826",
+        routes: [
+          [
+            [0.06, 0.20],
+            [0.24, 0.20],
+            [0.24, 0.18],
+            [0.50, 0.18],
+            [0.50, 0.32],
+            [0.80, 0.32],
+            [0.80, 0.80],
+            [0.96, 0.90],
+          ],
+          [
+            [0.06, 0.20],
+            [0.24, 0.20],
+            [0.24, 0.48],
+            [0.54, 0.48],
+            [0.54, 0.62],
+            [0.86, 0.62],
+            [0.86, 0.86],
+            [0.96, 0.88],
+          ],
+          [
+            [0.06, 0.20],
+            [0.24, 0.20],
+            [0.24, 0.78],
+            [0.58, 0.78],
+            [0.58, 0.46],
+            [0.90, 0.46],
+            [0.90, 0.84],
+            [0.96, 0.84],
+          ],
+        ],
+      },
+    ];
+
+    const towerTypes = [
+      {
+        name: "Cannon",
+        color: "#4a76ff",
+        range: 130,
+        cooldown: 0.7,
+        baseDamage: 4,
+        cost: 9,
+      },
+      {
+        name: "Rapid",
+        color: "#39c172",
+        range: 105,
+        cooldown: 0.25,
+        baseDamage: 1,
+        cost: 13,
+      },
+      {
+        name: "Sniper",
+        color: "#d25cff",
+        range: 220,
+        cooldown: 1.1,
+        baseDamage: 9,
+        cost: 20,
+      },
+    ];
+
+    const enemyTypes = [
+      {
+        name: "Normal",
+        color: "#e84d4d",
+        hp: 9,
+        speed: 70,
+        radius: 16,
+        reward: 1,
+      },
+      {
+        name: "Fast",
+        color: "#ff9d4d",
+        hp: 6,
+        speed: 102,
+        radius: 13,
+        reward: 1,
+      },
+      {
+        name: "Tank",
+        color: "#9b5de5",
+        hp: 19,
+        speed: 42,
+        radius: 19,
+        reward: 2,
+      },
+    ];
+
+    const enemies = [];
+    const towers = [];
+    const bullets = [];
+
+    const INITIAL_MONEY = 30;
+    const INITIAL_LIVES = 10;
+
+    const gameState = {
+      money: INITIAL_MONEY,
+      lives: INITIAL_LIVES,
+      gameOver: false,
+      victory: false,
+      started: false,
+      paused: false,
+      stage: 1,
+      wave: 1,
+      fastForward: 1,
+      selectedTowerType: 0,
+      spawnTimer: 0,
+      waveClearTimer: 0,
+      waveSpawnInterval: 1.2,
+      waveEnemiesRemaining: 0,
+      waveEnemiesSpawned: 0,
+      announcementText: "",
+      announcementTimer: 0,
+      betweenWaves: false,
+      bossActive: false,
+      bossSpawned: false,
+      bossSpawnTimer: 0,
+      bossEnemy: null,
+      restartButton: null,
+      mouseX: 0,
+      mouseY: 0,
+      hasMouse: false,
+      hoveredTower: null,
+      waveLogs: [],
+      currentWaveLog: null,
+      aiEnabled: false,
+      aiAutoPlan: true,
+      aiBusy: false,
+      aiStatus: "AI off",
+      aiLastError: "",
+      aiModel: "gemini-2.5-flash-lite",
+      aiApiKey: "",
+      aiPlans: {},
+      aiLastPlanKey: "",
+      aiLastPlanText: "",
+      aiAvailableModels: [],
+      aiModelsStatus: "",
+      pendingWaveStart: null,
+      toastText: "",
+      toastTimer: 0,
+    };
+
+    const ROAD_HALF_WIDTH = 17;
+    const TOWER_SIZE = 36;
+    const TOWER_HALF = TOWER_SIZE / 2;
+    const TOWER_MARGIN = 6;
+
+    const BULLET_SPEED = 420;
+    const FAST_FORWARD_STATES = [1, 2, 4];
+    const WAVES_PER_STAGE = 3;
+    const WAVE_INTERMISSION = 1.85;
+    const AI_PLAN_WAIT_LIMIT = 4.5;
+    const FINAL_STAGE = 3;
+    const BOSS_INTRO = 2.25;
+    const PANEL_MARGIN = 12;
+    const PANEL_GAP = 12;
+    const STATUS_PANEL_W = 340;
+    const MAX_TOWER_POWER_BY_STAGE = [10, 16, 24];
+    const MAX_WAVE_HP_SCALE_BY_STAGE = [1.2, 1.5, 1.9];
+    const MAX_WAVE_SPEED_SCALE_BY_STAGE = [1.06, 1.12, 1.18];
+    const MIN_WAVE_INTERVAL_BY_STAGE = [0.95, 0.8, 0.65];
+    const BOSS_BAR_TOP = 36;
+
+    function resetGame() {
+      enemies.length = 0;
+      towers.length = 0;
+      bullets.length = 0;
+      gameState.waveLogs = [];
+      gameState.currentWaveLog = null;
+      gameState.aiBusy = false;
+      gameState.aiStatus = gameState.aiEnabled ? (gameState.aiApiKey ? "AI ready" : "AI key missing") : "AI off";
+      gameState.aiLastError = "";
+      gameState.aiPlans = {};
+      gameState.aiLastPlanKey = "";
+      gameState.aiLastPlanText = "";
+      gameState.aiAvailableModels = [];
+      gameState.aiModelsStatus = "";
+      gameState.pendingWaveStart = null;
+
+      gameState.money = INITIAL_MONEY;
+      gameState.lives = INITIAL_LIVES;
+      gameState.gameOver = false;
+      gameState.victory = false;
+      gameState.started = false;
+      gameState.paused = false;
+      gameState.stage = 1;
+      gameState.wave = 1;
+      gameState.fastForward = 1;
+      gameState.selectedTowerType = 0;
+      gameState.spawnTimer = 0;
+      gameState.waveClearTimer = 0;
+      gameState.waveSpawnInterval = 1.2;
+      gameState.waveEnemiesRemaining = 0;
+      gameState.waveEnemiesSpawned = 0;
+      gameState.announcementText = "";
+      gameState.announcementTimer = 0;
+      gameState.betweenWaves = false;
+      gameState.bossActive = false;
+      gameState.bossSpawned = false;
+      gameState.bossSpawnTimer = 0;
+      gameState.bossEnemy = null;
+      gameState.restartButton = null;
+      gameState.mouseX = 0;
+      gameState.mouseY = 0;
+      gameState.hasMouse = false;
+      gameState.hoveredTower = null;
+      gameState.toastText = "";
+      gameState.toastTimer = 0;
+    }
+
+    function loadAiSettings() {
+      try {
+        const raw = localStorage.getItem("tower-defense-ai-settings");
+        if (!raw) return;
+        const settings = JSON.parse(raw);
+      if (typeof settings.enabled === "boolean") gameState.aiEnabled = settings.enabled;
+      if (typeof settings.autoPlan === "boolean") gameState.aiAutoPlan = settings.autoPlan;
+        if (typeof settings.model === "string" && settings.model) {
+          gameState.aiModel = settings.model;
+        }
+        if (!gameState.aiModel || gameState.aiModel === "gemma-4") {
+          gameState.aiModel = "gemini-2.5-flash-lite";
+        }
+        if (typeof settings.apiKey === "string") gameState.aiApiKey = settings.apiKey;
+        gameState.aiStatus = gameState.aiEnabled ? (gameState.aiApiKey ? "AI ready" : "AI key missing") : "AI off";
+        saveAiSettings();
+      } catch (error) {
+        console.warn("AI settings load failed", error);
+      }
+    }
+
+    function saveAiSettings() {
+      try {
+        localStorage.setItem("tower-defense-ai-settings", JSON.stringify({
+          enabled: gameState.aiEnabled,
+          autoPlan: gameState.aiAutoPlan,
+          model: gameState.aiModel,
+          apiKey: gameState.aiApiKey,
+        }));
+      } catch (error) {
+        console.warn("AI settings save failed", error);
+      }
+    }
+
+    async function refreshAiModelList() {
+      if (!gameState.aiApiKey) {
+        gameState.aiModelsStatus = "API key missing";
+        return [];
+      }
+
+      gameState.aiModelsStatus = "Loading models...";
+      try {
+        const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=" + encodeURIComponent(gameState.aiApiKey), {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error("HTTP " + response.status + " " + errorText.slice(0, 120));
+        }
+
+        const payload = await response.json();
+        const models = Array.isArray(payload.models) ? payload.models : [];
+        const names = models
+          .map((model) => model && model.name ? String(model.name) : "")
+          .filter(Boolean)
+          .map((name) => name.startsWith("models/") ? name.slice("models/".length) : name)
+          .filter((name) => name.indexOf("embed") === -1)
+          .slice(0, 12);
+        gameState.aiAvailableModels = names;
+        gameState.aiModelsStatus = names.length ? "Models: " + names.length : "No models";
+        return names;
+      } catch (error) {
+        gameState.aiModelsStatus = String(error && error.message ? error.message : error);
+        return [];
+      }
+    }
+
+    function createWaveLog(stage, wave) {
+      const map = getCurrentMap(stage);
+      const routeCount = Math.max(1, (map.routes || []).length);
+      return {
+        stage: stage,
+        wave: wave,
+        map: map.name,
+        routeCount: routeCount,
+        startedAtMs: performance.now(),
+        endedAtMs: null,
+        endedReason: null,
+        actions: [],
+        placements: [],
+        upgrades: [],
+        spawns: [],
+        damageByTower: [0, 0, 0],
+        damageByEnemy: [0, 0, 0, 0],
+        killsByEnemy: [0, 0, 0, 0],
+        leaksByEnemy: [0, 0, 0, 0],
+        routeSpawns: Array.from({ length: routeCount }, () => 0),
+        routeLeaks: Array.from({ length: routeCount }, () => 0),
+        moneyStart: gameState.money,
+        livesStart: gameState.lives,
+        moneyEnd: gameState.money,
+        livesEnd: gameState.lives,
+      };
+    }
+
+    function beginWaveLog(stage = gameState.stage, wave = gameState.wave) {
+      gameState.currentWaveLog = createWaveLog(stage, wave);
+    }
+
+    function finalizeWaveLog(reason) {
+      const log = gameState.currentWaveLog;
+      if (!log) return;
+      log.endedAtMs = performance.now();
+      log.endedReason = reason;
+      log.moneyEnd = gameState.money;
+      log.livesEnd = gameState.lives;
+      log.durationMs = Math.max(0, log.endedAtMs - log.startedAtMs);
+      log.moneyDelta = log.moneyEnd - log.moneyStart;
+      log.livesDelta = log.livesEnd - log.livesStart;
+      log.eventCount = log.actions.length + log.placements.length + log.upgrades.length + log.spawns.length;
+      log.summary = {
+        placements: log.placements.length,
+        upgrades: log.upgrades.length,
+        spawns: log.spawns.length,
+        damageTotal: log.damageByTower.reduce((sum, value) => sum + value, 0),
+        killsTotal: log.killsByEnemy.reduce((sum, value) => sum + value, 0),
+        leaksTotal: log.leaksByEnemy.reduce((sum, value) => sum + value, 0),
+      };
+      gameState.waveLogs.push(log);
+      if (gameState.waveLogs.length > 24) {
+        gameState.waveLogs.shift();
+      }
+      gameState.currentWaveLog = null;
+    }
+
+    function recordWaveAction(type, data) {
+      const log = gameState.currentWaveLog;
+      if (!log) return;
+      log.actions.push({
+        type: type,
+        atMs: performance.now(),
+        data: data,
+      });
+    }
+
+    function recordWaveSpawn(enemy) {
+      const log = gameState.currentWaveLog;
+      if (!log) return;
+      log.spawns.push({
+        type: enemy.typeName || (enemy.isBoss ? "Boss" : "Unknown"),
+        routeIndex: enemy.routeIndex || 0,
+        hp: enemy.hp,
+        speed: enemy.speed,
+        isBoss: !!enemy.isBoss,
+        isMiniBoss: !!enemy.isMiniBoss,
+      });
+      if (log.routeSpawns[enemy.routeIndex || 0] !== undefined) {
+        log.routeSpawns[enemy.routeIndex || 0] += 1;
+      }
+    }
+
+    function recordWaveDamage(bullet, enemy, damage) {
+      const log = gameState.currentWaveLog;
+      if (!log) return;
+      const towerTypeIndex = bullet.sourceTowerTypeIndex ?? 0;
+      const enemyTypeIndex = enemy.typeIndex >= 0 ? enemy.typeIndex : 3;
+      if (log.damageByTower[towerTypeIndex] !== undefined) {
+        log.damageByTower[towerTypeIndex] += damage;
+      }
+      if (log.damageByEnemy[enemyTypeIndex] !== undefined) {
+        log.damageByEnemy[enemyTypeIndex] += damage;
+      }
+    }
+
+    function recordWaveKill(enemy) {
+      const log = gameState.currentWaveLog;
+      if (!log) return;
+      const enemyTypeIndex = enemy.typeIndex >= 0 ? enemy.typeIndex : 3;
+      if (log.killsByEnemy[enemyTypeIndex] !== undefined) {
+        log.killsByEnemy[enemyTypeIndex] += 1;
+      }
+    }
+
+    function recordWaveLeak(enemy) {
+      const log = gameState.currentWaveLog;
+      if (!log) return;
+      const enemyTypeIndex = enemy.typeIndex >= 0 ? enemy.typeIndex : 3;
+      if (log.leaksByEnemy[enemyTypeIndex] !== undefined) {
+        log.leaksByEnemy[enemyTypeIndex] += 1;
+      }
+      if (log.routeLeaks[enemy.routeIndex || 0] !== undefined) {
+        log.routeLeaks[enemy.routeIndex || 0] += 1;
+      }
+    }
+
+    function showToast(text, duration = 1.6) {
+      gameState.toastText = text;
+      gameState.toastTimer = duration;
+    }
+
+    function summarizeTower(tower, index) {
+      const type = towerTypes[tower.typeIndex];
+      const powerCap = getTowerPowerCap();
+      return {
+        id: index,
+        typeIndex: tower.typeIndex,
+        typeName: type.name,
+        x: Math.round(tower.x),
+        y: Math.round(tower.y),
+        power: tower.power,
+        powerCap: powerCap,
+        range: tower.range,
+        cooldown: Number(Math.max(0, tower.cooldown || 0).toFixed(2)),
+        cost: type.cost,
+        color: type.color,
+      };
+    }
+
+    function summarizeWaveLog(log) {
+      if (!log) return null;
+      return {
+        stage: log.stage,
+        wave: log.wave,
+        map: log.map,
+        routeCount: log.routeCount,
+        endedReason: log.endedReason,
+        durationMs: Math.round(log.durationMs || 0),
+        moneyStart: log.moneyStart,
+        moneyEnd: log.moneyEnd,
+        moneyDelta: log.moneyDelta,
+        livesStart: log.livesStart,
+        livesEnd: log.livesEnd,
+        livesDelta: log.livesDelta,
+        actions: log.actions.length,
+        placements: log.placements.length,
+        upgrades: log.upgrades.length,
+        spawns: log.spawns.length,
+        damageTotal: log.summary ? log.summary.damageTotal : 0,
+        killsTotal: log.summary ? log.summary.killsTotal : 0,
+        leaksTotal: log.summary ? log.summary.leaksTotal : 0,
+        routeSpawns: (log.routeSpawns || []).slice(),
+        routeLeaks: (log.routeLeaks || []).slice(),
+        damageByTower: (log.damageByTower || []).slice(),
+        damageByEnemy: (log.damageByEnemy || []).slice(),
+        killsByEnemy: (log.killsByEnemy || []).slice(),
+        leaksByEnemy: (log.leaksByEnemy || []).slice(),
+        recentActions: (log.actions || []).slice(-8).map((action) => ({
+          type: action.type,
+          atMs: Math.round(action.atMs - log.startedAtMs),
+          data: action.data,
+        })),
+        recentPlacements: (log.placements || []).slice(-12),
+        recentUpgrades: (log.upgrades || []).slice(-12),
+        recentSpawns: (log.spawns || []).slice(-12),
+      };
+    }
+
+    function summarizeRoutePoints(routeIndex) {
+      const points = getRoutePoints(routeIndex);
+      if (points.length < 2) return null;
+      let length = 0;
+      for (let i = 0; i < points.length - 1; i++) {
+        length += Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
+      }
+      return {
+        routeIndex: routeIndex,
+        points: points.map((pt) => [Math.round(pt[0]), Math.round(pt[1])]),
+        length: Math.round(length),
+      };
+    }
+
+    function buildAiWaveSnapshot() {
+      const map = getCurrentMap();
+      const routeCount = Math.max(1, getMapRoutes().length);
+      const towerCountByType = towerTypes.map((_, typeIndex) => {
+        return towers.filter((tower) => tower.typeIndex === typeIndex).length;
+      });
+      const totalTowerPower = towers.reduce((sum, tower) => sum + tower.power, 0);
+      const totalSpentOnTowers = towers.reduce((sum, tower) => {
+        const type = towerTypes[tower.typeIndex];
+        return sum + type.cost + Math.max(0, tower.power - 1);
+      }, 0);
+      const routeStats = Array.from({ length: routeCount }, (_, routeIndex) => {
+        const routePoints = getRoutePoints(routeIndex);
+        let length = 0;
+        for (let i = 0; i < routePoints.length - 1; i++) {
+          length += Math.hypot(routePoints[i + 1][0] - routePoints[i][0], routePoints[i + 1][1] - routePoints[i][1]);
+        }
+        return {
+          routeIndex: routeIndex,
+          length: Math.round(length),
+          spawnCount: gameState.currentWaveLog && gameState.currentWaveLog.routeSpawns ? (gameState.currentWaveLog.routeSpawns[routeIndex] || 0) : 0,
+          leakCount: gameState.currentWaveLog && gameState.currentWaveLog.routeLeaks ? (gameState.currentWaveLog.routeLeaks[routeIndex] || 0) : 0,
+        };
+      });
+
+      return {
+        schema: "tower-defense.ai-wave-snapshot.v1",
+        generatedAtMs: Math.round(performance.now()),
+        game: {
+          stage: gameState.stage,
+          wave: gameState.wave,
+          stageOf: FINAL_STAGE,
+          waveOf: WAVES_PER_STAGE,
+          map: map.name,
+          routeCount: routeCount,
+          paused: gameState.paused,
+          gameOver: gameState.gameOver,
+          victory: gameState.victory,
+          fastForward: gameState.fastForward,
+          money: gameState.money,
+          lives: gameState.lives,
+          bossActive: gameState.bossActive,
+          bossSpawned: gameState.bossSpawned,
+          announcementText: gameState.announcementText,
+        },
+        limits: {
+          towerPowerCap: getTowerPowerCap(),
+          maxTowerPowerByStage: getStageCap(MAX_TOWER_POWER_BY_STAGE, gameState.stage),
+          maxWaveHpScaleByStage: getStageCap(MAX_WAVE_HP_SCALE_BY_STAGE, gameState.stage),
+          maxWaveSpeedScaleByStage: getStageCap(MAX_WAVE_SPEED_SCALE_BY_STAGE, gameState.stage),
+          minWaveIntervalByStage: getStageCap(MIN_WAVE_INTERVAL_BY_STAGE, gameState.stage),
+        },
+        board: {
+          towers: towers.map((tower, index) => summarizeTower(tower, index)),
+          towerCountByType: towerCountByType,
+          totalTowerPower: totalTowerPower,
+          totalSpentOnTowers: totalSpentOnTowers,
+        },
+        routes: Array.from({ length: routeCount }, (_, routeIndex) => summarizeRoutePoints(routeIndex)),
+        routeStats: routeStats,
+        currentWave: summarizeWaveLog(gameState.currentWaveLog),
+        recentWaves: gameState.waveLogs.slice(-3).map((log) => summarizeWaveLog(log)),
+        history: {
+          waveLogCount: gameState.waveLogs.length,
+          currentEventCount: gameState.currentWaveLog ? gameState.currentWaveLog.actions.length : 0,
+          recentEventTypes: gameState.currentWaveLog ? gameState.currentWaveLog.actions.slice(-12).map((event) => event.type) : [],
+        },
+      };
+    }
+
+    window.buildTowerDefenseAiSnapshot = buildAiWaveSnapshot;
+    window.getTowerDefenseAiSnapshot = buildAiWaveSnapshot;
+    window.getTowerDefenseAiSnapshotJson = function () {
+      return JSON.stringify(buildAiWaveSnapshot(), null, 2);
+    };
+
+    function getAiSnapshotButtonRect() {
+      const panel = getStatusPanelRect();
+      return { x: panel.x + 12, y: panel.y + panel.h - 78, w: panel.w - 24, h: 30 };
+    }
+
+    function getAiOverlayRect() {
+      const gameRect = getGamePanelRect();
+      const wBox = 262;
+      const hBox = 176;
+      return {
+        x: gameRect.x + gameRect.w - wBox - 12,
+        y: gameRect.y + 12,
+        w: wBox,
+        h: hBox,
+      };
+    }
+
+    function getAiToggleRect() {
+      const box = getAiOverlayRect();
+      return { x: box.x + 10, y: box.y + 28, w: box.w - 20, h: 28 };
+    }
+
+    function getAiKeyRect() {
+      const box = getAiOverlayRect();
+      return { x: box.x + 10, y: box.y + 62, w: 102, h: 26 };
+    }
+
+    function getAiModelRect() {
+      const box = getAiOverlayRect();
+      return { x: box.x + 130, y: box.y + 62, w: 112, h: 26 };
+    }
+
+    function getAiRefreshModelsRect() {
+      const box = getAiOverlayRect();
+      return { x: box.x + 10, y: box.y + 94, w: box.w - 20, h: 24 };
+    }
+
+    function getAiPlanPanelRect() {
+      const panel = getStatusPanelRect();
+      return {
+        x: panel.x + 12,
+        y: panel.y + panel.h - 316,
+        w: panel.w - 24,
+        h: 216,
+      };
+    }
+
+    function getStartButtonRect() {
+      const gameRect = getGamePanelRect();
+      const btnWidth = 220;
+      const btnHeight = 50;
+      return {
+        x: gameRect.x + (gameRect.w - btnWidth) / 2,
+        y: gameRect.y + (gameRect.h - btnHeight) / 2 + 24,
+        w: btnWidth,
+        h: btnHeight,
+      };
+    }
+
+    function wrapTextLines(text, maxChars) {
+      const source = String(text || "");
+      const parts = source.split(/\s+/).filter(Boolean);
+      const lines = [];
+      let line = "";
+      for (const part of parts) {
+        const next = line ? line + " " + part : part;
+        if (next.length > maxChars && line) {
+          lines.push(line);
+          line = part;
+        } else {
+          line = next;
+        }
+      }
+      if (line) lines.push(line);
+      return lines.length ? lines : [""];
+    }
+
+    function drawAiChip(label, x, y, width, fillStyle, strokeStyle) {
+      ctx.fillStyle = fillStyle;
+      ctx.fillRect(x, y, width, 18);
+      ctx.strokeStyle = strokeStyle || "rgba(255,255,255,0.72)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, width, 18);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, x + width / 2, y + 9);
+    }
+
+    function cycleFastForward() {
+      const index = FAST_FORWARD_STATES.indexOf(gameState.fastForward);
+      const nextIndex = (index + 1) % FAST_FORWARD_STATES.length;
+      gameState.fastForward = FAST_FORWARD_STATES[nextIndex];
+      return gameState.fastForward;
+    }
+
+    function getAiPlanKey(stage, wave) {
+      return stage + ":" + wave;
+    }
+
+    function clampNumber(value, min, max, fallback) {
+      const num = Number(value);
+      if (!Number.isFinite(num)) return fallback;
+      return Math.max(min, Math.min(max, num));
+    }
+
+    function normalizeRouteWeights(weights, routeCount) {
+      const result = Array.from({ length: routeCount }, () => 1);
+      if (!Array.isArray(weights) || weights.length === 0) {
+        return result;
+      }
+      for (let i = 0; i < routeCount; i++) {
+        result[i] = clampNumber(weights[i], 0.2, 4, 1);
+      }
+      return result;
+    }
+
+    function sanitizeAiWavePlan(raw, stage, wave) {
+      if (!raw || typeof raw !== "object") return null;
+      const routeCount = Math.max(1, getMapRoutes(stage).length);
+      const capHp = getStageCap(MAX_WAVE_HP_SCALE_BY_STAGE, stage);
+      const capSpeed = getStageCap(MAX_WAVE_SPEED_SCALE_BY_STAGE, stage);
+      const minInterval = getStageCap(MIN_WAVE_INTERVAL_BY_STAGE, stage);
+
+      return {
+        stage: stage,
+        wave: wave,
+        mode: typeof raw.mode === "string" ? raw.mode.slice(0, 24) : "custom",
+        resourceBudget: clampNumber(raw.resourceBudget, 0, 999, 20),
+        count: Math.round(clampNumber(raw.count, 1, 99, 8)),
+        interval: clampNumber(raw.interval, minInterval, 3, minInterval),
+        hpScale: clampNumber(raw.hpScale, 0.8, capHp, 1),
+        speedScale: clampNumber(raw.speedScale, 0.7, capSpeed, 1),
+        routeWeights: normalizeRouteWeights(raw.routeWeights, routeCount),
+        enemyMix: Array.isArray(raw.enemyMix) ? raw.enemyMix.slice(0, 5).map((entry) => ({
+          typeIndex: clampNumber(entry && entry.typeIndex, 0, enemyTypes.length - 1, 0),
+          count: Math.round(clampNumber(entry && entry.count, 0, 99, 0)),
+        })) : [],
+        specials: Array.isArray(raw.specials) ? raw.specials.slice(0, 5).map((value) => String(value).slice(0, 24)) : [],
+        notes: typeof raw.notes === "string" ? raw.notes.slice(0, 180) : "",
+      };
+    }
+
+    function setAiPlan(stage, wave, plan) {
+      const key = getAiPlanKey(stage, wave);
+      if (plan) {
+        gameState.aiPlans[key] = plan;
+        gameState.aiLastPlanKey = key;
+        gameState.aiLastPlanText = formatAiPlanText(stage, wave, plan);
+        gameState.aiStatus = "Plan ready: stage " + stage + " wave " + wave;
+      } else {
+        delete gameState.aiPlans[key];
+      }
+    }
+
+    function getAiPlan(stage, wave) {
+      return gameState.aiPlans[getAiPlanKey(stage, wave)] || null;
+    }
+
+    function applyWavePlanToConfig(baseConfig, stage, wave) {
+      const plan = getAiPlan(stage, wave);
+      if (!plan) return baseConfig;
+      return {
+        count: Math.max(1, plan.count),
+        interval: Math.max(getStageCap(MIN_WAVE_INTERVAL_BY_STAGE, stage), plan.interval),
+        hpScale: Math.max(baseConfig.hpScale, plan.hpScale),
+        speedScale: Math.max(baseConfig.speedScale, plan.speedScale),
+        routeWeights: plan.routeWeights,
+        mode: plan.mode,
+        resourceBudget: plan.resourceBudget,
+        enemyMix: plan.enemyMix,
+        specials: plan.specials,
+        notes: plan.notes,
+      };
+    }
+
+    function formatAiPlanText(stage, wave, plan) {
+      if (!plan) return "";
+      const mixText = (plan.enemyMix || [])
+        .map((entry) => {
+          const type = enemyTypes[Math.max(0, Math.min(enemyTypes.length - 1, entry.typeIndex))];
+          return type.name + "x" + entry.count;
+        })
+        .join(" ");
+      const routes = (plan.routeWeights || []).map((value, index) => "R" + (index + 1) + ":" + Number(value).toFixed(1)).join(" ");
+      return [
+        "Stage " + stage + " Wave " + wave,
+        "Mode " + plan.mode,
+        "Budget " + plan.resourceBudget,
+        "Count " + plan.count,
+        "HPx" + Number(plan.hpScale).toFixed(2),
+        "SPDx" + Number(plan.speedScale).toFixed(2),
+        mixText ? "Mix " + mixText : "",
+        routes ? "Routes " + routes : "",
+        plan.notes ? "Note " + plan.notes : "",
+      ].filter(Boolean).join(" | ");
+    }
+
+    function getCurrentMap(stage = gameState.stage) {
+      const index = Math.max(0, Math.min(stageMaps.length - 1, stage - 1));
+      return stageMaps[index];
+    }
+
+    function getMapRoutes(stage = gameState.stage) {
+      return getCurrentMap(stage).routes;
+    }
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      w = window.innerWidth;
+      h = window.innerHeight;
+
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = w + "px";
+      canvas.style.height = h + "px";
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function getPathPoints() {
+      const map = getCurrentMap();
+      const routes = map.routes || [];
+      const route = routes[0] || [];
+      const gameRect = getGamePanelRect();
+      return route.map(([x, y]) => [
+        x <= 1 ? gameRect.x + x * gameRect.w : x,
+        y <= 1 ? gameRect.y + y * gameRect.h : y,
+      ]);
+    }
+
+    function getRoutePoints(routeIndex = 0, stage = gameState.stage) {
+      const map = getCurrentMap(stage);
+      const routes = map.routes || [];
+      const route = routes[routeIndex % Math.max(1, routes.length)] || routes[0] || [];
+      const gameRect = getGamePanelRect();
+      return route.map(([x, y]) => [
+        x <= 1 ? gameRect.x + x * gameRect.w : x,
+        y <= 1 ? gameRect.y + y * gameRect.h : y,
+      ]);
+    }
+
+    function drawBackground() {
+      const statusRect = getStatusPanelRect();
+      const gameRect = getGamePanelRect();
+      const map = getCurrentMap();
+
+      ctx.fillStyle = "#0d111a";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = "rgba(0, 0, 0, 0.58)";
+      ctx.fillRect(statusRect.x, statusRect.y, statusRect.w, statusRect.h);
+
+      const grad = ctx.createLinearGradient(gameRect.x, gameRect.y, gameRect.x, gameRect.y + gameRect.h);
+      grad.addColorStop(0, map.skyTop);
+      grad.addColorStop(1, map.skyBottom);
+      ctx.fillStyle = grad;
+      ctx.fillRect(gameRect.x, gameRect.y, gameRect.w, gameRect.h);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(gameRect.x, gameRect.y, gameRect.w, gameRect.h);
+      ctx.clip();
+      ctx.globalAlpha = 0.12;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1;
+
+      const grid = 40;
+      for (let x = gameRect.x; x <= gameRect.x + gameRect.w; x += grid) {
+        ctx.beginPath();
+        ctx.moveTo(x, gameRect.y);
+        ctx.lineTo(x, gameRect.y + gameRect.h);
+        ctx.stroke();
+      }
+      for (let y = gameRect.y; y <= gameRect.y + gameRect.h; y += grid) {
+        ctx.beginPath();
+        ctx.moveTo(gameRect.x, y);
+        ctx.lineTo(gameRect.x + gameRect.w, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(statusRect.x, statusRect.y, statusRect.w, statusRect.h);
+      ctx.strokeRect(gameRect.x, gameRect.y, gameRect.w, gameRect.h);
+    }
+
+    function drawPath(points) {
+      const map = getCurrentMap();
+      const routes = map.routes || [];
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      const sharedStart = [];
+      const sharedEnd = [];
+      routes.forEach((route) => {
+        if (route.length === 0) return;
+        sharedStart.push(route[0]);
+        sharedEnd.push(route[route.length - 1]);
+      });
+
+      function renderPath(routePoints, strokeWidth, colorA, colorB, dash, shadowAlpha) {
+        if (routePoints.length < 2) return;
+        const roadGrad = ctx.createLinearGradient(routePoints[0][0], routePoints[0][1], routePoints[routePoints.length - 1][0], routePoints[routePoints.length - 1][1]);
+        roadGrad.addColorStop(0, colorA);
+        roadGrad.addColorStop(1, colorB);
+
+        ctx.strokeStyle = `rgba(0, 0, 0, ${shadowAlpha})`;
+        ctx.lineWidth = strokeWidth + 8;
+        ctx.beginPath();
+        ctx.moveTo(routePoints[0][0], routePoints[0][1]);
+        for (let i = 1; i < routePoints.length; i++) {
+          ctx.lineTo(routePoints[i][0], routePoints[i][1]);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = roadGrad;
+        ctx.lineWidth = strokeWidth;
+        ctx.beginPath();
+        ctx.moveTo(routePoints[0][0], routePoints[0][1]);
+        for (let i = 1; i < routePoints.length; i++) {
+          ctx.lineTo(routePoints[i][0], routePoints[i][1]);
+        }
+        ctx.stroke();
+
+        if (dash) {
+          ctx.strokeStyle = "rgba(255, 245, 220, 0.16)";
+          ctx.lineWidth = 4;
+          ctx.setLineDash([12, 10]);
+          ctx.beginPath();
+          ctx.moveTo(routePoints[0][0], routePoints[0][1]);
+          for (let i = 1; i < routePoints.length; i++) {
+            ctx.lineTo(routePoints[i][0], routePoints[i][1]);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      routes.forEach((route, index) => {
+        const routePoints = getRoutePoints(index);
+        if (routePoints.length < 2) return;
+        const colorSets = [
+          ["#8a7457", "#725b42"],
+          ["#7b6a55", "#695744"],
+          ["#92765a", "#7a6148"],
+        ];
+        const colors = colorSets[index % colorSets.length];
+        renderPath(routePoints, 32, colors[0], colors[1], true, 0.28);
+
+        const labelPoint = routePoints[Math.min(3, routePoints.length - 2)];
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.font = "bold 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("R" + (index + 1), labelPoint[0], labelPoint[1] - 8);
+      });
+
+      if (sharedStart.length > 0) {
+        const startX = sharedStart[0][0];
+        const startY = sharedStart[0][1];
+        ctx.fillStyle = "#7fffd4";
+        ctx.beginPath();
+        ctx.arc(startX, startY, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 11px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("START", startX + 12, startY - 10);
+      }
+
+      if (sharedEnd.length > 0) {
+        const endX = sharedEnd[0][0];
+        const endY = sharedEnd[0][1];
+        ctx.fillStyle = "#ff7f7f";
+        ctx.beginPath();
+        ctx.arc(endX, endY, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 11px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("GOAL", endX + 12, endY - 10);
+      }
+    }
+
+    function drawHUD() {
+      const panel = getStatusPanelRect();
+      const gameRect = getGamePanelRect();
+      const x = panel.x + 12;
+      const colW = panel.w - 24;
+      let y = panel.y + 12;
+      const map = getCurrentMap();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+
+      ctx.font = "bold 22px system-ui, sans-serif";
+      ctx.fillText("Money: " + gameState.money, x, y);
+      y += 24;
+      ctx.fillText("Lives: " + gameState.lives, x, y);
+      y += 30;
+
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fillText("Stage: " + gameState.stage, x, y);
+      y += 18;
+      ctx.fillText("Map: " + map.name, x, y);
+      y += 18;
+      const waveLabel = gameState.bossActive ? "BOSS" : (gameState.wave + " / " + WAVES_PER_STAGE);
+      ctx.fillText("Wave: " + waveLabel, x, y);
+      y += 20;
+      ctx.fillText("1/2/3 = type", x, y);
+      y += 18;
+      ctx.fillText("Click tower = invest 1", x, y);
+      y += 18;
+      ctx.fillText("Move mouse = preview", x, y);
+      y += 18;
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.fillText(gameState.hasMouse ? "Preview: ON" : "Preview: OFF", x, y);
+      y += 30;
+
+      const selected = towerTypes[gameState.selectedTowerType];
+      ctx.fillStyle = selected.color;
+      ctx.fillRect(x, y, colW, 78);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, colW, 78);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.fillText(selected.name, x + colW / 2, y + 12);
+      ctx.font = "bold 11px system-ui, sans-serif";
+      ctx.fillText("Type " + (gameState.selectedTowerType + 1), x + colW / 2, y + 29);
+      ctx.fillText("Cost " + selected.cost, x + colW / 2, y + 43);
+      ctx.fillText("P 1/" + getTowerPowerCap(), x + colW / 2, y + 57);
+      y += 92;
+
+      const speedLabel = "x" + gameState.fastForward;
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(x, y, 104, 28);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, 104, 28);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Speed " + speedLabel, x + 52, y + 14);
+
+      const pauseLabel = gameState.paused ? "Resume" : "Pause";
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(x + 112, y, 104, 28);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 112, y, 104, 28);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(pauseLabel, x + 164, y + 14);
+
+      if (gameState.paused && !gameState.gameOver) {
+        y += 34;
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(x, y, colW, 28);
+        ctx.strokeStyle = "rgba(255,255,255,0.85)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, colW, 28);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText("End", x + colW / 2, y + 14);
+      }
+
+      y += 46;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillRect(x, y, colW, 40);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.fillText("Enemy types", x + 12, y + 6);
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText("Normal / Fast / Tank", x + 12, y + 24);
+      y += 54;
+
+      const hovered = gameState.hoveredTower;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillRect(x, y, colW, 118);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.fillText("Tower Stats", x + 12, y + 6);
+      if (hovered) {
+        const type = towerTypes[hovered.typeIndex];
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.fillText("Type: " + type.name, x + 12, y + 28);
+        ctx.fillText("Power: " + hovered.power + "/" + getTowerPowerCap(), x + 12, y + 46);
+        ctx.fillText("Range: " + hovered.range, x + 12, y + 64);
+        ctx.fillText("Cooldown: " + type.cooldown.toFixed(2) + "s", x + 12, y + 82);
+      } else {
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.fillText("Hover a tower", x + 12, y + 44);
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText("Wave logs: " + gameState.waveLogs.length, x + 12, y + 102);
+      if (gameState.currentWaveLog) {
+        ctx.fillText("Current events: " + gameState.currentWaveLog.actions.length, x + 12, y + 118);
+      }
+
+      const aiPlanBox = getAiPlanPanelRect();
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillRect(aiPlanBox.x, aiPlanBox.y, aiPlanBox.w, aiPlanBox.h);
+      ctx.strokeStyle = "rgba(255,255,255,0.72)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(aiPlanBox.x, aiPlanBox.y, aiPlanBox.w, aiPlanBox.h);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.fillText("AI Strategy", aiPlanBox.x + 10, aiPlanBox.y + 6);
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      ctx.fillText("Status: " + gameState.aiStatus, aiPlanBox.x + 10, aiPlanBox.y + 22);
+      if (gameState.aiModelsStatus) {
+        ctx.fillText("Models: " + gameState.aiModelsStatus, aiPlanBox.x + 10, aiPlanBox.y + 34);
+      }
+      if (gameState.pendingWaveStart) {
+        const pending = gameState.pendingWaveStart;
+        const pendingKey = getAiPlanKey(pending.stage, pending.wave);
+        const pendingPlan = gameState.aiPlans[pendingKey];
+        ctx.fillStyle = "rgba(255,255,255,0.95)";
+        ctx.fillText("Next: Stage " + pending.stage + " Wave " + pending.wave, aiPlanBox.x + 10, aiPlanBox.y + 50);
+        ctx.fillStyle = pendingPlan ? "#7fffd4" : "#ffd37f";
+        ctx.fillText(pendingPlan ? "Plan ready" : "Planning...", aiPlanBox.x + 10, aiPlanBox.y + 62);
+      }
+      const planText = gameState.aiLastPlanText || (gameState.aiLastPlanKey && gameState.aiPlans[gameState.aiLastPlanKey] ? formatAiPlanText(gameState.aiPlans[gameState.aiLastPlanKey].stage, gameState.aiPlans[gameState.aiLastPlanKey].wave, gameState.aiPlans[gameState.aiLastPlanKey]) : "");
+      if (planText) {
+        const lines = wrapTextLines(planText, 34).slice(0, 2);
+        ctx.fillStyle = "#ffffff";
+        for (let i = 0; i < lines.length; i++) {
+          ctx.fillText(lines[i], aiPlanBox.x + 10, aiPlanBox.y + 84 + i * 12);
+        }
+      } else if (gameState.aiLastError) {
+        ctx.fillStyle = "#ffb3b3";
+        const lines = wrapTextLines("Err: " + gameState.aiLastError, 34).slice(0, 2);
+        for (let i = 0; i < lines.length; i++) {
+          ctx.fillText(lines[i], aiPlanBox.x + 10, aiPlanBox.y + 84 + i * 12);
+        }
+      }
+
+      const activePlan = gameState.pendingWaveStart
+        ? gameState.aiPlans[getAiPlanKey(gameState.pendingWaveStart.stage, gameState.pendingWaveStart.wave)]
+        : (gameState.aiLastPlanKey ? gameState.aiPlans[gameState.aiLastPlanKey] : null);
+      if (activePlan) {
+        const mix = Array.isArray(activePlan.enemyMix) ? activePlan.enemyMix.slice(0, 3) : [];
+        const routeWeights = Array.isArray(activePlan.routeWeights) ? activePlan.routeWeights.slice(0, 3) : [];
+        const chipY1 = aiPlanBox.y + 122;
+        const chipY2 = aiPlanBox.y + 146;
+        ctx.fillStyle = "rgba(255,255,255,0.88)";
+        ctx.font = "bold 10px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("Mix", aiPlanBox.x + 10, chipY1 - 10);
+        ctx.fillText("Routes", aiPlanBox.x + 10, chipY2 - 10);
+
+        let chipX = aiPlanBox.x + 36;
+        for (const entry of mix) {
+          const typeIndex = Math.max(0, Math.min(enemyTypes.length - 1, Math.round(entry.typeIndex)));
+          const type = enemyTypes[typeIndex];
+          const label = type.name.slice(0, 1) + String(Math.max(1, Math.round(entry.count)));
+          drawAiChip(label, chipX, chipY1, 34, type.color, "rgba(255,255,255,0.7)");
+          chipX += 38;
+        }
+        if (!mix.length) {
+          drawAiChip("None", chipX, chipY1, 38, "rgba(255,255,255,0.18)", "rgba(255,255,255,0.45)");
+        }
+
+        chipX = aiPlanBox.x + 52;
+        for (let i = 0; i < routeWeights.length; i++) {
+          const weight = Number(routeWeights[i]) || 1;
+          const intensity = Math.max(60, Math.min(220, Math.round(80 + weight * 35)));
+          drawAiChip("R" + (i + 1) + ":" + weight.toFixed(1), chipX, chipY2, 54, "rgb(" + intensity + ", " + intensity + ", 255)", "rgba(255,255,255,0.7)");
+          chipX += 58;
+        }
+        if (!routeWeights.length) {
+          drawAiChip("None", chipX, chipY2, 38, "rgba(255,255,255,0.18)", "rgba(255,255,255,0.45)");
+        }
+      }
+
+      const aiBox = getAiOverlayRect();
+      ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+      ctx.fillRect(aiBox.x, aiBox.y, aiBox.w, aiBox.h);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(aiBox.x, aiBox.y, aiBox.w, aiBox.h);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.fillText("AI Director", aiBox.x + 10, aiBox.y + 8);
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      ctx.fillText((gameState.aiEnabled ? "ON" : "OFF") + " / " + gameState.aiModel, aiBox.x + 10, aiBox.y + 22);
+
+      const aiToggle = getAiToggleRect();
+      ctx.fillStyle = gameState.aiEnabled ? "#4a76ff" : "#000000";
+      ctx.fillRect(aiToggle.x, aiToggle.y, aiToggle.w, aiToggle.h);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(aiToggle.x, aiToggle.y, aiToggle.w, aiToggle.h);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.fillText(gameState.aiEnabled ? "AI AUTO ON" : "AI AUTO OFF", aiToggle.x + aiToggle.w / 2, aiToggle.y + 14);
+
+      const aiKey = getAiKeyRect();
+      const aiModel = getAiModelRect();
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(aiKey.x, aiKey.y, aiKey.w, aiKey.h);
+      ctx.fillRect(aiModel.x, aiModel.y, aiModel.w, aiModel.h);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(aiKey.x, aiKey.y, aiKey.w, aiKey.h);
+      ctx.strokeRect(aiModel.x, aiModel.y, aiModel.w, aiModel.h);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.fillText("Set Key", aiKey.x + aiKey.w / 2, aiKey.y + 13);
+      ctx.fillText("Model", aiModel.x + aiModel.w / 2, aiModel.y + 13);
+
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText("Status: " + gameState.aiStatus, aiBox.x + 10, aiBox.y + 90);
+
+      const modelsRect = getAiRefreshModelsRect();
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(modelsRect.x, modelsRect.y, modelsRect.w, modelsRect.h);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(modelsRect.x, modelsRect.y, modelsRect.w, modelsRect.h);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Refresh Models", modelsRect.x + modelsRect.w / 2, modelsRect.y + modelsRect.h / 2);
+
+      const aiButton = getAiSnapshotButtonRect();
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(aiButton.x, aiButton.y, aiButton.w, aiButton.h);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(aiButton.x, aiButton.y, aiButton.w, aiButton.h);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.fillText("Copy AI Snapshot JSON", aiButton.x + aiButton.w / 2, aiButton.y + 11);
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.fillText("for Gemma 4 planning", aiButton.x + aiButton.w / 2, aiButton.y + 22);
+
+      if (gameState.toastTimer > 0 && gameState.toastText) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+        ctx.fillRect(x, panel.y + panel.h - 42, colW, 30);
+        ctx.strokeStyle = "rgba(255,255,255,0.75)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, panel.y + panel.h - 42, colW, 30);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(gameState.toastText, x + colW / 2, panel.y + panel.h - 27);
+      }
+
+      if (gameState.announcementTimer > 0 && gameState.announcementText) {
+        ctx.save();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+        ctx.fillRect(gameRect.x + gameRect.w / 2 - 160, gameRect.y + gameRect.h / 2 - 42, 320, 84);
+        ctx.strokeStyle = "rgba(255,255,255,0.75)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(gameRect.x + gameRect.w / 2 - 160, gameRect.y + gameRect.h / 2 - 42, 320, 84);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 28px system-ui, sans-serif";
+        ctx.fillText(gameState.announcementText, gameRect.x + gameRect.w / 2, gameRect.y + gameRect.h / 2 - 4);
+        ctx.font = "bold 15px system-ui, sans-serif";
+        ctx.fillText("Next wave soon", gameRect.x + gameRect.w / 2, gameRect.y + gameRect.h / 2 + 22);
+        ctx.restore();
+      }
+
+      if (gameState.bossActive && gameState.bossEnemy && !gameState.bossEnemy.dead) {
+        const boss = gameState.bossEnemy;
+        const barWidth = Math.min(360, gameRect.w - 40);
+        const barHeight = 18;
+        const barX = gameRect.x + (gameRect.w - barWidth) / 2;
+        const barY = gameRect.y + 24;
+        const hpRatio = Math.max(0, boss.hp / boss.maxHp);
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+        ctx.fillRect(barX - 2, barY - 24, barWidth + 4, 52);
+        ctx.strokeStyle = "rgba(255,255,255,0.8)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(barX - 2, barY - 24, barWidth + 4, 52);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.font = "bold 18px system-ui, sans-serif";
+        ctx.fillText("FINAL BOSS", gameRect.x + gameRect.w / 2, barY - 18);
+
+        ctx.fillStyle = "rgba(255,255,255,0.2)";
+        ctx.fillRect(barX, barY, barWidth, barHeight);
+
+        ctx.fillStyle = "#e84d4d";
+        ctx.fillRect(barX, barY, barWidth * hpRatio, barHeight);
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 13px system-ui, sans-serif";
+        ctx.fillText(Math.ceil(boss.hp) + " / " + boss.maxHp, gameRect.x + gameRect.w / 2, barY + 22);
+      }
+
+      if (gameState.gameOver) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 56px system-ui, sans-serif";
+        ctx.fillText("GAME OVER", w / 2, h / 2 - 40);
+
+        ctx.font = "20px system-ui, sans-serif";
+        ctx.fillText("Click Restart", w / 2, h / 2 + 6);
+
+        const btnWidth = 180;
+        const btnHeight = 46;
+        const btnX = (w - btnWidth) / 2;
+        const btnY = h / 2 + 40;
+        gameState.restartButton = { x: btnX, y: btnY, w: btnWidth, h: btnHeight };
+
+        ctx.fillStyle = "#4a76ff";
+        ctx.fillRect(btnX, btnY, btnWidth, btnHeight);
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(btnX, btnY, btnWidth, btnHeight);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 18px system-ui, sans-serif";
+        ctx.fillText("Restart", w / 2, btnY + btnHeight / 2 + 1);
+      } else if (gameState.victory) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 56px system-ui, sans-serif";
+        ctx.fillText("GAME CLEAR", w / 2, h / 2 - 40);
+
+        ctx.font = "20px system-ui, sans-serif";
+        ctx.fillText("Click Restart", w / 2, h / 2 + 6);
+
+        const btnWidth = 180;
+        const btnHeight = 46;
+        const btnX = (w - btnWidth) / 2;
+        const btnY = h / 2 + 40;
+        gameState.restartButton = { x: btnX, y: btnY, w: btnWidth, h: btnHeight };
+
+        ctx.fillStyle = "#4a76ff";
+        ctx.fillRect(btnX, btnY, btnWidth, btnHeight);
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(btnX, btnY, btnWidth, btnHeight);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 18px system-ui, sans-serif";
+        ctx.fillText("Restart", w / 2, btnY + btnHeight / 2 + 1);
+      } else {
+        gameState.restartButton = null;
+      }
+    }
+
+    function drawTitleOverlay() {
+      if (gameState.started) return;
+      const gameRect = getGamePanelRect();
+      const startButton = getStartButtonRect();
+
+      ctx.save();
+      ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+      ctx.fillRect(gameRect.x, gameRect.y, gameRect.w, gameRect.h);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 34px system-ui, sans-serif";
+      ctx.fillText("Tower Defense", gameRect.x + gameRect.w / 2, gameRect.y + 78);
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.fillText("Press Start Game when AI settings are ready.", gameRect.x + gameRect.w / 2, gameRect.y + 120);
+      ctx.fillText("Wave 1 starts only after you click Start Game.", gameRect.x + gameRect.w / 2, gameRect.y + 146);
+
+      ctx.fillStyle = "#4a76ff";
+      ctx.fillRect(startButton.x, startButton.y, startButton.w, startButton.h);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(startButton.x, startButton.y, startButton.w, startButton.h);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 20px system-ui, sans-serif";
+      ctx.fillText("Start Game", startButton.x + startButton.w / 2, startButton.y + startButton.h / 2 + 1);
+      ctx.restore();
+    }
+
+    function getWaveDifficulty(stage, wave) {
+      return (stage - 1) * WAVES_PER_STAGE + (wave - 1);
+    }
+
+    function getStageIndex(stage) {
+      return Math.max(0, Math.min(MAX_TOWER_POWER_BY_STAGE.length - 1, stage - 1));
+    }
+
+    function getStageCap(values, stage) {
+      return values[getStageIndex(stage)];
+    }
+
+    function getStatusPanelRect() {
+      return {
+        x: PANEL_MARGIN,
+        y: PANEL_MARGIN,
+        w: STATUS_PANEL_W,
+        h: Math.max(0, h - PANEL_MARGIN * 2),
+      };
+    }
+
+    function getGamePanelRect() {
+      const x = PANEL_MARGIN + STATUS_PANEL_W + PANEL_GAP;
+      return {
+        x: x,
+        y: PANEL_MARGIN,
+        w: Math.max(0, w - x - PANEL_MARGIN),
+        h: Math.max(0, h - PANEL_MARGIN * 2),
+      };
+    }
+
+    function resetTowersForStageChange() {
+      towers.length = 0;
+      bullets.length = 0;
+      gameState.hoveredTower = null;
+    }
+
+    function getWaveConfig(stage, wave) {
+      const difficulty = getWaveDifficulty(stage, wave);
+      const hpScale = Math.min(1 + difficulty * 0.11, getStageCap(MAX_WAVE_HP_SCALE_BY_STAGE, stage));
+      const speedScale = Math.min(1 + difficulty * 0.025, getStageCap(MAX_WAVE_SPEED_SCALE_BY_STAGE, stage));
+      const interval = Math.max(0.5, 1.22 - stage * 0.08 - wave * 0.05);
+      const baseConfig = {
+        count: 5 + stage * 2 + wave,
+        interval: Math.max(getStageCap(MIN_WAVE_INTERVAL_BY_STAGE, stage), interval),
+        hpScale: hpScale,
+        speedScale: speedScale,
+      };
+      return applyWavePlanToConfig(baseConfig, stage, wave);
+    }
+
+    function pickWeightedRouteIndex(weights, spawnIndex, stage, wave) {
+      const routeCount = Math.max(1, getMapRoutes(stage).length);
+      const normalized = Array.from({ length: routeCount }, (_, index) => {
+        const weight = Array.isArray(weights) ? weights[index] : 1;
+        const value = Number(weight);
+        return Number.isFinite(value) && value > 0 ? value : 1;
+      });
+      const total = normalized.reduce((sum, value) => sum + value, 0) || routeCount;
+      const seed = (stage * 97 + wave * 31 + spawnIndex * 17) % total;
+      let cursor = 0;
+      for (let i = 0; i < normalized.length; i++) {
+        cursor += normalized[i];
+        if (seed < cursor) return i;
+      }
+      return 0;
+    }
+
+    function makeMiniBoss(stage, wave) {
+      const difficulty = getWaveDifficulty(stage, wave);
+      const routeIndex = 0;
+      const points = getRoutePoints(routeIndex, stage);
+      const hp = Math.round((24 + difficulty * 6) * getStageCap(MAX_WAVE_HP_SCALE_BY_STAGE, stage));
+      const speed = Math.max(30, (60 - stage * 4 - wave * 2) * 0.9);
+      return {
+        x: points[0][0],
+        y: points[0][1],
+        pathIndex: 0,
+        routeIndex: routeIndex,
+        typeIndex: -1,
+        typeName: "MiniBoss",
+        hp: hp,
+        maxHp: hp,
+        speed: speed,
+        radius: 22 + Math.min(4, stage),
+        reward: 4 + stage + wave,
+        color: "#ff6b6b",
+        finished: false,
+        dead: false,
+        isMiniBoss: true,
+      };
+    }
+
+    function selectEnemyType(stage, wave, index) {
+      const difficulty = getWaveDifficulty(stage, wave);
+      if (difficulty <= 1) {
+        return index % 5 === 3 ? 1 : 0;
+      }
+      if (difficulty <= 3) {
+        return index % 6 === 1 || index % 6 === 4 ? 1 : 0;
+      }
+      if (difficulty <= 5) {
+        return index % 7 === 2 ? 2 : (index % 3 === 1 ? 1 : 0);
+      }
+      return index % 5 === 2 ? 2 : (index % 2 === 0 ? 1 : 0);
+    }
+
+    function selectPlannedEnemyType(stage, wave, index) {
+      const config = getWaveConfig(stage, wave);
+      const mix = Array.isArray(config.enemyMix) ? config.enemyMix.filter((entry) => entry && entry.count > 0) : [];
+      if (!mix.length) {
+        return selectEnemyType(stage, wave, index);
+      }
+
+      const expanded = [];
+      for (const entry of mix) {
+        const typeIndex = Math.max(0, Math.min(enemyTypes.length - 1, Math.round(entry.typeIndex)));
+        for (let i = 0; i < Math.max(1, Math.round(entry.count)); i++) {
+          expanded.push(typeIndex);
+        }
+      }
+
+      if (!expanded.length) {
+        return selectEnemyType(stage, wave, index);
+      }
+
+      return expanded[index % expanded.length];
+    }
+
+    function startWave() {
+      const config = getWaveConfig(gameState.stage, gameState.wave);
+      gameState.spawnTimer = 0;
+      gameState.waveClearTimer = 0;
+      gameState.waveSpawnInterval = config.interval;
+      gameState.waveEnemiesRemaining = config.count;
+      gameState.waveEnemiesSpawned = 0;
+      gameState.betweenWaves = false;
+      beginWaveLog(gameState.stage, gameState.wave);
+      recordWaveAction("wave_start", {
+        stage: gameState.stage,
+        wave: gameState.wave,
+        count: config.count,
+        interval: config.interval,
+        hpScale: config.hpScale,
+        speedScale: config.speedScale,
+        routeWeights: config.routeWeights || null,
+        mode: config.mode || "base",
+        resourceBudget: config.resourceBudget || null,
+        enemyMix: config.enemyMix || null,
+      });
+    }
+
+    function startGame() {
+      resetGame();
+      gameState.started = true;
+      if (gameState.aiEnabled && gameState.aiAutoPlan) {
+        gameState.pendingWaveStart = {
+          stage: gameState.stage,
+          wave: gameState.wave,
+          stageAdvanced: false,
+        };
+        gameState.betweenWaves = true;
+        gameState.waveClearTimer = 0;
+        gameState.announcementText = "Planning Wave " + gameState.wave;
+        gameState.announcementTimer = 1.0;
+        requestAiPlanForUpcomingWave(gameState.stage, gameState.wave);
+      } else {
+        startWave();
+        gameState.announcementText = "Wave " + gameState.wave + " Start";
+        gameState.announcementTimer = 1.0;
+      }
+    }
+
+    function startPendingWave() {
+      if (!gameState.pendingWaveStart) return;
+      const pending = gameState.pendingWaveStart;
+      gameState.stage = pending.stage;
+      gameState.wave = pending.wave;
+      gameState.pendingWaveStart = null;
+      gameState.betweenWaves = false;
+      gameState.waveClearTimer = 0;
+      startWave();
+      gameState.announcementText = pending.stageAdvanced
+        ? "Stage " + gameState.stage + " Start"
+        : "Wave " + gameState.wave + " Start";
+      gameState.announcementTimer = 1.0;
+    }
+
+    function startBossFight() {
+      enemies.length = 0;
+      gameState.bossActive = true;
+      gameState.bossSpawned = false;
+      gameState.bossSpawnTimer = 0;
+      gameState.betweenWaves = false;
+      gameState.waveClearTimer = 0;
+      gameState.announcementText = "FINAL BOSS";
+      gameState.announcementTimer = BOSS_INTRO;
+      recordWaveAction("boss_intro", {
+        stage: gameState.stage,
+        wave: gameState.wave,
+      });
+    }
+
+    function spawnBoss() {
+      const points = getRoutePoints(0);
+      const boss = {
+        x: points[0][0],
+        y: points[0][1],
+        pathIndex: 0,
+        routeIndex: 0,
+        hp: 280,
+        maxHp: 280,
+        speed: 34,
+        radius: 28,
+        reward: 0,
+        color: "#7b2cbf",
+        finished: false,
+        dead: false,
+        isBoss: true,
+      };
+
+      enemies.push(boss);
+      gameState.bossEnemy = boss;
+      gameState.bossSpawned = true;
+      gameState.announcementText = "Boss Fight!";
+      gameState.announcementTimer = 1.0;
+      recordWaveAction("boss_spawn", {
+        routeIndex: 0,
+        hp: boss.hp,
+        speed: boss.speed,
+      });
+      recordWaveSpawn(boss);
+    }
+
+    async function requestAiPlanForUpcomingWave(stage, wave) {
+      if (!gameState.aiEnabled || !gameState.aiAutoPlan) return null;
+      if (!gameState.aiApiKey || !gameState.aiModel) {
+        gameState.aiStatus = "AI key/model missing";
+        gameState.aiLastError = "AI key/model missing";
+        return null;
+      }
+
+      const key = getAiPlanKey(stage, wave);
+      if (gameState.aiPlans[key]) return gameState.aiPlans[key];
+      if (gameState.aiBusy) return null;
+
+      gameState.aiBusy = true;
+      gameState.aiStatus = "Planning stage " + stage + " wave " + wave + "...";
+      gameState.aiLastError = "";
+
+      const snapshot = buildAiWaveSnapshot();
+      const routeCount = Math.max(1, getMapRoutes(stage).length);
+      const schema = {
+        type: "object",
+        properties: {
+          mode: { type: "string" },
+          resourceBudget: { type: "number" },
+          count: { type: "number" },
+          interval: { type: "number" },
+          hpScale: { type: "number" },
+          speedScale: { type: "number" },
+          routeWeights: {
+            type: "array",
+            items: { type: "number" },
+            minItems: routeCount,
+            maxItems: routeCount,
+          },
+          enemyMix: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                typeIndex: { type: "number" },
+                count: { type: "number" },
+              },
+              required: ["typeIndex", "count"],
+            },
+          },
+          specials: { type: "array", items: { type: "string" } },
+          notes: { type: "string" },
+        },
+        required: ["mode", "resourceBudget", "count", "interval", "hpScale", "speedScale", "routeWeights", "enemyMix", "specials", "notes"],
+      };
+
+      const prompt = [
+        "You are the wave director for a tower defense game.",
+        "Return JSON only that plans the upcoming wave.",
+        "Use the snapshot, recent wave logs, tower positions, routes, and remaining resources.",
+        "Keep the wave fair but tactical. Do not exceed the hard limits already present in the snapshot.",
+        "The engine will clamp values again, so prefer clear strategic intent.",
+        "Required fields: mode, resourceBudget, count, interval, hpScale, speedScale, routeWeights, enemyMix, specials, notes.",
+        "Enemy mix entries must use typeIndex values where 0=Normal, 1=Fast, 2=Tank.",
+        "routeWeights must have one value per route; higher means more spawns on that route.",
+        "Snapshot JSON:",
+        JSON.stringify(snapshot),
+      ].join("\n");
+
+      try {
+        const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(gameState.aiModel) + ":generateContent?key=" + encodeURIComponent(gameState.aiApiKey), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: "Return only valid JSON for the requested wave plan." }],
+            },
+            contents: [{
+              role: "user",
+              parts: [{ text: prompt }],
+            }],
+            generationConfig: {
+              temperature: 0.45,
+              topP: 0.9,
+              maxOutputTokens: 1024,
+              responseMimeType: "application/json",
+              responseJsonSchema: schema,
+            },
+          }),
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          if (response.status === 404) {
+            await refreshAiModelList();
+            gameState.aiStatus = "Model not found";
+          }
+          throw new Error("HTTP " + response.status + " " + errorText.slice(0, 180));
+        }
+
+        const payload = await response.json();
+        const text = payload && payload.candidates && payload.candidates[0] && payload.candidates[0].content && payload.candidates[0].content.parts
+          ? payload.candidates[0].content.parts.map((part) => part.text || "").join("")
+          : "";
+        const parsed = text ? JSON.parse(text) : null;
+        const plan = sanitizeAiWavePlan(parsed, stage, wave);
+        if (!plan) throw new Error("Invalid plan JSON");
+
+        setAiPlan(stage, wave, plan);
+        gameState.aiStatus = "Plan ready: stage " + stage + " wave " + wave;
+        showToast("AI wave plan ready");
+        return plan;
+      } catch (error) {
+        gameState.aiLastError = String(error && error.message ? error.message : error);
+        gameState.aiStatus = "AI error";
+        console.warn("AI wave plan failed", error);
+        return null;
+      } finally {
+        gameState.aiBusy = false;
+      }
+    }
+
+    function advanceWave() {
+      if (gameState.stage === FINAL_STAGE && gameState.wave === WAVES_PER_STAGE) {
+        startBossFight();
+        return;
+      }
+
+      let stageAdvanced = false;
+      finalizeWaveLog(gameState.wave < WAVES_PER_STAGE ? "wave_clear" : "stage_clear");
+      if (gameState.wave < WAVES_PER_STAGE) {
+        gameState.wave++;
+      } else {
+        resetTowersForStageChange();
+        gameState.stage++;
+        gameState.wave = 1;
+        gameState.money = INITIAL_MONEY;
+        stageAdvanced = true;
+      }
+      gameState.pendingWaveStart = {
+        stage: gameState.stage,
+        wave: gameState.wave,
+        stageAdvanced: stageAdvanced,
+      };
+      gameState.betweenWaves = true;
+      gameState.waveClearTimer = 0;
+      gameState.announcementText = stageAdvanced
+        ? "Stage " + gameState.stage + " Clear"
+        : "Wave " + (gameState.wave - 1) + " Clear";
+      gameState.announcementTimer = WAVE_INTERMISSION;
+      requestAiPlanForUpcomingWave(gameState.stage, gameState.wave);
+    }
+
+    function makeEnemy(typeIndex) {
+      const type = enemyTypes[typeIndex];
+      const routeCount = Math.max(1, getMapRoutes().length);
+      const config = getWaveConfig(gameState.stage, gameState.wave);
+      const weights = config.routeWeights || Array.from({ length: routeCount }, () => 1);
+      const routeIndex = pickWeightedRouteIndex(weights, gameState.waveEnemiesSpawned, gameState.stage, gameState.wave);
+      const points = getRoutePoints(routeIndex);
+      return {
+        x: points[0][0],
+        y: points[0][1],
+        pathIndex: 0,
+        routeIndex: routeIndex,
+        typeIndex: typeIndex,
+        typeName: type.name,
+        hp: Math.max(1, Math.round(type.hp * config.hpScale)),
+        maxHp: Math.max(1, Math.round(type.hp * config.hpScale)),
+        speed: type.speed * config.speedScale,
+        radius: type.radius,
+        reward: type.reward,
+        color: type.color,
+        finished: false,
+        dead: false,
+      };
+    }
+
+    function spawnEnemy() {
+      if (gameState.bossActive) return;
+      if (gameState.waveEnemiesRemaining <= 0) return;
+
+      const index = gameState.waveEnemiesSpawned;
+      const isMiniBoss = gameState.waveEnemiesRemaining === 1;
+      if (isMiniBoss) {
+        const miniBoss = makeMiniBoss(gameState.stage, gameState.wave);
+        enemies.push(miniBoss);
+        recordWaveSpawn(miniBoss);
+        gameState.announcementText = "Mini Boss";
+        gameState.announcementTimer = 1.0;
+      } else {
+        const typeIndex = selectPlannedEnemyType(gameState.stage, gameState.wave, index);
+        const enemy = makeEnemy(typeIndex);
+        enemies.push(enemy);
+        recordWaveSpawn(enemy);
+      }
+      gameState.waveEnemiesRemaining--;
+      gameState.waveEnemiesSpawned++;
+    }
+
+    function updateEnemies(dt) {
+      for (const e of enemies) {
+        if (e.finished || e.dead) continue;
+
+        const points = getRoutePoints(e.routeIndex || 0);
+        const target = points[e.pathIndex + 1];
+        if (!target) {
+          e.finished = true;
+          e.dead = true;
+          recordWaveLeak(e);
+          recordWaveAction("enemy_leak", {
+            type: e.typeName || (e.isBoss ? "Boss" : "Unknown"),
+            routeIndex: e.routeIndex || 0,
+          });
+          gameState.lives--;
+          if (gameState.lives <= 0) {
+            gameState.lives = 0;
+            gameState.gameOver = true;
+            finalizeWaveLog("defeat");
+          }
+          if (e.isBoss) {
+            gameState.gameOver = true;
+            finalizeWaveLog("boss_leak");
+          }
+          continue;
+        }
+
+        const dx = target[0] - e.x;
+        const dy = target[1] - e.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 1) {
+          e.pathIndex++;
+          continue;
+        }
+
+        const step = e.speed * dt;
+        if (step >= dist) {
+          e.x = target[0];
+          e.y = target[1];
+          e.pathIndex++;
+        } else {
+          e.x += (dx / dist) * step;
+          e.y += (dy / dist) * step;
+        }
+      }
+    }
+
+    function drawEnemy(e) {
+      ctx.fillStyle = e.color || "#e84d4d";
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = e.isMiniBoss ? 3 : 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(e.hp), e.x, e.y + 0.5);
+    }
+
+    function drawTower(t) {
+      const type = towerTypes[t.typeIndex];
+
+      ctx.fillStyle = type.color;
+      ctx.fillRect(t.x - TOWER_HALF, t.y - TOWER_HALF, TOWER_SIZE, TOWER_SIZE);
+
+      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(t.x - TOWER_HALF, t.y - TOWER_HALF, TOWER_SIZE, TOWER_SIZE);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(t.power), t.x, t.y + 0.5);
+    }
+
+    function getTowerPowerCap() {
+      return getStageCap(MAX_TOWER_POWER_BY_STAGE, gameState.stage);
+    }
+
+    function drawPlacementPreview() {
+      if (!gameState.hasMouse || gameState.gameOver) return;
+
+      const selected = towerTypes[gameState.selectedTowerType];
+      const x = gameState.mouseX;
+      const y = gameState.mouseY;
+      const onRoad = isOnRoad(x, y);
+      const blocked = onRoad || overlapsTower(x, y) || gameState.money < selected.cost;
+
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      ctx.strokeStyle = blocked ? "#ff6b6b" : selected.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, selected.range, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = blocked ? "rgba(255,107,107,0.35)" : selected.color;
+      ctx.fillRect(x - TOWER_HALF, y - TOWER_HALF, TOWER_SIZE, TOWER_SIZE);
+      ctx.restore();
+    }
+
+    function drawBullet(b) {
+      ctx.strokeStyle = "rgba(255, 240, 120, 0.8)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(b.fromX, b.fromY);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      ctx.fillStyle = "#fff39b";
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function pointToSegmentDistance(px, py, ax, ay, bx, by) {
+      const abx = bx - ax;
+      const aby = by - ay;
+      const apx = px - ax;
+      const apy = py - ay;
+      const abLenSq = abx * abx + aby * aby;
+
+      let t = 0;
+      if (abLenSq > 0) {
+        t = (apx * abx + apy * aby) / abLenSq;
+        t = Math.max(0, Math.min(1, t));
+      }
+
+      const cx = ax + abx * t;
+      const cy = ay + aby * t;
+      return Math.hypot(px - cx, py - cy);
+    }
+
+    function isOnRoad(x, y) {
+      const routes = getMapRoutes();
+      for (let r = 0; r < routes.length; r++) {
+        const points = getRoutePoints(r);
+        for (let i = 0; i < points.length - 1; i++) {
+          const [ax, ay] = points[i];
+          const [bx, by] = points[i + 1];
+          const dist = pointToSegmentDistance(x, y, ax, ay, bx, by);
+          if (dist < ROAD_HALF_WIDTH + TOWER_HALF) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function findTowerAt(x, y) {
+      for (let i = towers.length - 1; i >= 0; i--) {
+        const t = towers[i];
+        const left = t.x - TOWER_HALF;
+        const top = t.y - TOWER_HALF;
+        if (x >= left && x <= left + TOWER_SIZE && y >= top && y <= top + TOWER_SIZE) {
+          return t;
+        }
+      }
+      return null;
+    }
+
+    function overlapsTower(x, y) {
+      for (const t of towers) {
+        const dist = Math.hypot(x - t.x, y - t.y);
+        if (dist < TOWER_SIZE + TOWER_MARGIN) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function placeTower(x, y) {
+      if (isOnRoad(x, y)) return false;
+      if (overlapsTower(x, y)) return false;
+
+      const selected = towerTypes[gameState.selectedTowerType];
+      if (gameState.money < selected.cost) return false;
+
+      towers.push({
+        x,
+        y,
+        typeIndex: gameState.selectedTowerType,
+        power: 1,
+        range: selected.range,
+        cooldown: 0,
+      });
+      gameState.money -= selected.cost;
+      recordWaveAction("place_tower", {
+        x: x,
+        y: y,
+        typeIndex: gameState.selectedTowerType,
+        typeName: selected.name,
+        cost: selected.cost,
+      });
+      if (gameState.currentWaveLog) {
+        gameState.currentWaveLog.placements.push({
+          x: x,
+          y: y,
+          typeIndex: gameState.selectedTowerType,
+          typeName: selected.name,
+          cost: selected.cost,
+        });
+      }
+      return true;
+    }
+
+    function investOneMoney(tower) {
+      if (gameState.money <= 0) return;
+      const powerCap = getTowerPowerCap();
+      if (tower.power >= powerCap) return;
+
+      const before = tower.power;
+      tower.power = Math.min(powerCap, tower.power + 1);
+      gameState.money -= 1;
+      recordWaveAction("upgrade_tower", {
+        x: tower.x,
+        y: tower.y,
+        before: before,
+        after: tower.power,
+        cap: powerCap,
+      });
+      if (gameState.currentWaveLog) {
+        gameState.currentWaveLog.upgrades.push({
+          x: tower.x,
+          y: tower.y,
+          before: before,
+          after: tower.power,
+          cap: powerCap,
+        });
+      }
+    }
+
+    function isInsideRect(x, y, rect) {
+      if (!rect) return false;
+      return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+    }
+
+    function getFastForwardButtonRect() {
+      return { x: 24, y: 310, w: 104, h: 28 };
+    }
+
+    function getPauseButtonRect() {
+      return { x: 136, y: 310, w: 104, h: 28 };
+    }
+
+    function getEndButtonRect() {
+      return { x: 24, y: 344, w: 224, h: 28 };
+    }
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      if (!gameState.started) {
+        if (isInsideRect(x, y, getStartButtonRect())) {
+          recordWaveAction("start_game_click", {
+            stage: gameState.stage,
+            wave: gameState.wave,
+          });
+          startGame();
+          return;
+        }
+
+        if (isInsideRect(x, y, getAiToggleRect())) {
+          gameState.aiEnabled = !gameState.aiEnabled;
+          gameState.aiStatus = gameState.aiEnabled ? (gameState.aiApiKey ? "AI ready" : "AI key missing") : "AI off";
+          gameState.aiLastError = "";
+          saveAiSettings();
+          recordWaveAction("ai_toggle", { enabled: gameState.aiEnabled });
+          showToast(gameState.aiEnabled ? "AI auto on" : "AI auto off");
+          return;
+        }
+
+        if (isInsideRect(x, y, getAiKeyRect())) {
+          const key = window.prompt("Gemini/Gemma API key", gameState.aiApiKey || "");
+          if (key !== null) {
+            gameState.aiApiKey = key.trim();
+            saveAiSettings();
+            gameState.aiStatus = gameState.aiApiKey ? "AI key saved" : "AI key cleared";
+            showToast(gameState.aiApiKey ? "AI key saved" : "AI key cleared");
+          }
+          return;
+        }
+
+        if (isInsideRect(x, y, getAiModelRect())) {
+          const model = window.prompt("Model id", gameState.aiModel || "gemini-2.5-flash-lite");
+          if (model !== null) {
+            gameState.aiModel = model.trim() || gameState.aiModel;
+            saveAiSettings();
+            gameState.aiStatus = "Model set: " + gameState.aiModel;
+            showToast("Model updated");
+          }
+          return;
+        }
+
+        if (isInsideRect(x, y, getAiRefreshModelsRect())) {
+          refreshAiModelList().then((models) => {
+            if (models && models.length > 0) {
+              showToast("Models loaded");
+              if (models.indexOf(gameState.aiModel) === -1) {
+                gameState.aiStatus = "Select valid model";
+              }
+            } else {
+              showToast("No models found");
+            }
+          });
+          return;
+        }
+
+        if (isInsideRect(x, y, getAiSnapshotButtonRect())) {
+          const json = getTowerDefenseAiSnapshotJson();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(json).then(() => {
+              showToast("AI JSON copied");
+            }).catch(() => {
+              window.prompt("Copy AI Snapshot JSON", json);
+              showToast("Copy fallback opened");
+            });
+          } else {
+            window.prompt("Copy AI Snapshot JSON", json);
+            showToast("Copy fallback opened");
+          }
+          return;
+        }
+        return;
+      }
+
+      if (isInsideRect(x, y, getAiSnapshotButtonRect())) {
+        const json = getTowerDefenseAiSnapshotJson();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(json).then(() => {
+            showToast("AI JSON copied");
+          }).catch(() => {
+            window.prompt("Copy AI Snapshot JSON", json);
+            showToast("Copy fallback opened");
+          });
+        } else {
+          window.prompt("Copy AI Snapshot JSON", json);
+          showToast("Copy fallback opened");
+        }
+        return;
+      }
+
+      if (isInsideRect(x, y, getAiToggleRect())) {
+        gameState.aiEnabled = !gameState.aiEnabled;
+        gameState.aiStatus = gameState.aiEnabled ? (gameState.aiApiKey ? "AI ready" : "AI key missing") : "AI off";
+        gameState.aiLastError = "";
+        saveAiSettings();
+        recordWaveAction("ai_toggle", { enabled: gameState.aiEnabled });
+        showToast(gameState.aiEnabled ? "AI auto on" : "AI auto off");
+        if (gameState.aiEnabled && gameState.pendingWaveStart) {
+          requestAiPlanForUpcomingWave(gameState.pendingWaveStart.stage, gameState.pendingWaveStart.wave);
+        }
+        return;
+      }
+
+      if (isInsideRect(x, y, getAiKeyRect())) {
+        const key = window.prompt("Gemini/Gemma API key", gameState.aiApiKey || "");
+        if (key !== null) {
+          gameState.aiApiKey = key.trim();
+          saveAiSettings();
+          gameState.aiStatus = gameState.aiApiKey ? "AI key saved" : "AI key cleared";
+          showToast(gameState.aiApiKey ? "AI key saved" : "AI key cleared");
+        }
+        return;
+      }
+
+      if (isInsideRect(x, y, getAiModelRect())) {
+        const model = window.prompt("Model id", gameState.aiModel || "gemini-2.5-flash-lite");
+        if (model !== null) {
+          gameState.aiModel = model.trim() || gameState.aiModel;
+          saveAiSettings();
+          gameState.aiStatus = "Model set: " + gameState.aiModel;
+          showToast("Model updated");
+        }
+        return;
+      }
+
+      if (isInsideRect(x, y, getAiRefreshModelsRect())) {
+        refreshAiModelList().then((models) => {
+          if (models && models.length > 0) {
+            showToast("Models loaded");
+            if (models.indexOf(gameState.aiModel) === -1) {
+              gameState.aiStatus = "Select valid model";
+            }
+          } else {
+            showToast("No models found");
+          }
+        });
+        return;
+      }
+
+      if (gameState.gameOver || gameState.victory) {
+        if (isInsideRect(x, y, gameState.restartButton)) {
+          recordWaveAction("restart_click", {
+            stage: gameState.stage,
+            wave: gameState.wave,
+          });
+          resetGame();
+        }
+        return;
+      }
+
+        if (isInsideRect(x, y, getFastForwardButtonRect())) {
+        cycleFastForward();
+        recordWaveAction("speed_toggle", { value: gameState.fastForward });
+        return;
+      }
+
+      if (isInsideRect(x, y, getPauseButtonRect())) {
+        gameState.paused = !gameState.paused;
+        recordWaveAction("pause_toggle", { paused: gameState.paused });
+        return;
+      }
+
+      if (gameState.paused && isInsideRect(x, y, getEndButtonRect())) {
+        gameState.gameOver = true;
+        gameState.paused = false;
+        recordWaveAction("end_game", { reason: "user_end" });
+        return;
+      }
+
+      const tower = findTowerAt(x, y);
+      if (tower) {
+        investOneMoney(tower);
+        return;
+      }
+
+      placeTower(x, y);
+    });
+
+    canvas.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      gameState.mouseX = e.clientX - rect.left;
+      gameState.mouseY = e.clientY - rect.top;
+      gameState.hasMouse = true;
+      gameState.hoveredTower = findTowerAt(gameState.mouseX, gameState.mouseY);
+    });
+
+    canvas.addEventListener("mouseleave", () => {
+      gameState.hasMouse = false;
+      gameState.hoveredTower = null;
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "1") gameState.selectedTowerType = 0;
+      if (e.key === "2") gameState.selectedTowerType = 1;
+      if (e.key === "3") gameState.selectedTowerType = 2;
+      if (e.key === "f" || e.key === "F") {
+        cycleFastForward();
+      }
+      if (e.key === "p" || e.key === "P") {
+        gameState.paused = !gameState.paused;
+      }
+    });
+
+    function findNearestEnemyInRange(tower) {
+      let best = null;
+      let bestDist = tower.range;
+
+      for (const e of enemies) {
+        if (e.dead || e.finished) continue;
+
+        const dist = Math.hypot(e.x - tower.x, e.y - tower.y);
+        if (dist <= bestDist) {
+          best = e;
+          bestDist = dist;
+        }
+      }
+
+      return best;
+    }
+
+    function updateTowers(dt) {
+      for (const t of towers) {
+        if (t.cooldown > 0) {
+          t.cooldown -= dt;
+          continue;
+        }
+
+        const target = findNearestEnemyInRange(t);
+        if (!target) continue;
+
+        const type = towerTypes[t.typeIndex];
+        bullets.push({
+          x: t.x,
+          y: t.y,
+          fromX: t.x,
+          fromY: t.y,
+          target: target,
+          speed: BULLET_SPEED,
+          damage: type.baseDamage + (t.power - 1),
+          sourceTowerTypeIndex: t.typeIndex,
+          dead: false,
+        });
+
+        t.cooldown = type.cooldown;
+      }
+    }
+
+    function updateBullets(dt) {
+      for (const b of bullets) {
+        if (b.dead) continue;
+        if (!b.target || b.target.dead || b.target.finished) {
+          b.dead = true;
+          continue;
+        }
+
+        const dx = b.target.x - b.x;
+        const dy = b.target.y - b.y;
+        const dist = Math.hypot(dx, dy);
+
+        const step = b.speed * dt;
+        if (step >= dist) {
+          b.x = b.target.x;
+          b.y = b.target.y;
+          b.target.hp -= b.damage;
+          recordWaveAction("damage", {
+            towerTypeIndex: b.sourceTowerTypeIndex ?? 0,
+            targetType: b.target.typeName || (b.target.isBoss ? "Boss" : "Unknown"),
+            damage: b.damage,
+          });
+          recordWaveDamage(b, b.target, b.damage);
+
+          if (b.target.hp <= 0) {
+            b.target.dead = true;
+            if (b.target.isBoss) {
+              recordWaveKill(b.target);
+              gameState.victory = true;
+              gameState.announcementText = "GAME CLEAR";
+              gameState.announcementTimer = 2.0;
+              recordWaveAction("boss_defeated", {
+                hp: 0,
+              });
+              finalizeWaveLog("boss_clear");
+            } else {
+              gameState.money += b.target.reward || 1;
+              recordWaveKill(b.target);
+            }
+          }
+
+          b.dead = true;
+        } else {
+          b.x += (dx / dist) * step;
+          b.y += (dy / dist) * step;
+        }
+      }
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        if (bullets[i].dead) bullets.splice(i, 1);
+      }
+
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        if (enemies[i].dead) enemies.splice(i, 1);
+      }
+    }
+
+    function draw() {
+      const points = getPathPoints();
+      drawBackground();
+      const gameRect = getGamePanelRect();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(gameRect.x, gameRect.y, gameRect.w, gameRect.h);
+      ctx.clip();
+      drawPath(points);
+      drawPlacementPreview();
+
+      for (const t of towers) {
+        drawTower(t);
+      }
+
+      for (const b of bullets) {
+        drawBullet(b);
+      }
+
+      for (const e of enemies) {
+        if (!e.finished && !e.dead) drawEnemy(e);
+      }
+      ctx.restore();
+
+      drawHUD();
+      drawTitleOverlay();
+    }
+
+    let lastTime = performance.now();
+
+    function loop(now) {
+      const dt = Math.min(0.033, (now - lastTime) / 1000) * gameState.fastForward;
+      lastTime = now;
+
+      if (gameState.announcementTimer > 0) {
+        gameState.announcementTimer = Math.max(0, gameState.announcementTimer - dt);
+      }
+      if (gameState.toastTimer > 0) {
+        gameState.toastTimer = Math.max(0, gameState.toastTimer - dt);
+      }
+
+      if (gameState.started && !gameState.gameOver && !gameState.victory && !gameState.paused) {
+        if (gameState.bossActive && !gameState.bossSpawned) {
+          gameState.bossSpawnTimer += dt;
+          if (gameState.bossSpawnTimer >= BOSS_INTRO) {
+            spawnBoss();
+          }
+        } else if (gameState.waveEnemiesRemaining > 0) {
+          gameState.betweenWaves = false;
+          gameState.spawnTimer += dt;
+          while (gameState.spawnTimer >= gameState.waveSpawnInterval && gameState.waveEnemiesRemaining > 0) {
+            gameState.spawnTimer -= gameState.waveSpawnInterval;
+            spawnEnemy();
+          }
+        } else if (enemies.length === 0) {
+          if (!gameState.betweenWaves) {
+            gameState.betweenWaves = true;
+            gameState.waveClearTimer = 0;
+            if (gameState.wave < WAVES_PER_STAGE) {
+              gameState.announcementText = "Wave " + gameState.wave + " Clear";
+            } else {
+              gameState.announcementText = "Stage " + gameState.stage + " Clear";
+            }
+            gameState.announcementTimer = WAVE_INTERMISSION;
+          }
+
+          gameState.waveClearTimer += dt;
+          if (gameState.pendingWaveStart) {
+            const pendingKey = getAiPlanKey(gameState.pendingWaveStart.stage, gameState.pendingWaveStart.wave);
+            const aiReady = !!gameState.aiPlans[pendingKey];
+            const aiFailed = gameState.aiEnabled && !gameState.aiBusy && !aiReady && !!gameState.aiLastError;
+            const timeoutReached = gameState.waveClearTimer >= WAVE_INTERMISSION + AI_PLAN_WAIT_LIMIT;
+            if (gameState.waveClearTimer >= WAVE_INTERMISSION && (!gameState.aiEnabled || aiReady || aiFailed || timeoutReached)) {
+              startPendingWave();
+            }
+          } else if (gameState.waveClearTimer >= WAVE_INTERMISSION) {
+            advanceWave();
+          }
+        }
+
+        updateEnemies(dt);
+        updateTowers(dt);
+        updateBullets(dt);
+      }
+
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+    loadAiSettings();
+    resetGame();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

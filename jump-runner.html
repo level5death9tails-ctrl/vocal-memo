@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ジャンプランナー</title>
+  <style>
+    :root {
+      --sky-top: #dff4ff;
+      --sky-bottom: #fff6dd;
+      --ground: #6b4f3a;
+      --grass: #5b9f4a;
+      --panel: rgba(255, 252, 245, 0.9);
+      --text: #1f2937;
+      --accent: #0f766e;
+      --danger: #b91c1c;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: "Yu Gothic UI", "Hiragino Sans", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top, rgba(255, 255, 255, 0.8), transparent 40%),
+        linear-gradient(180deg, var(--sky-top), var(--sky-bottom));
+    }
+
+    .game-shell {
+      width: min(920px, 100%);
+    }
+
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      padding: 14px 18px;
+      border-radius: 18px;
+      background: var(--panel);
+      border: 1px solid rgba(107, 79, 58, 0.15);
+      box-shadow: 0 12px 30px rgba(31, 41, 55, 0.08);
+    }
+
+    .hud strong {
+      color: var(--accent);
+    }
+
+    .game {
+      position: relative;
+      width: 100%;
+      height: 360px;
+      overflow: hidden;
+      border-radius: 24px;
+      border: 2px solid rgba(107, 79, 58, 0.22);
+      background:
+        radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.9) 0 40px, transparent 41px),
+        radial-gradient(circle at 28% 18%, rgba(255, 255, 255, 0.75) 0 28px, transparent 29px),
+        linear-gradient(180deg, #b8ecff 0%, #ebfbff 62%, #cab48b 62%, #cab48b 100%);
+      box-shadow: 0 24px 60px rgba(31, 41, 55, 0.12);
+    }
+
+    .clouds {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(circle at 20px 20px, rgba(255, 255, 255, 0.95) 0 18px, transparent 19px),
+        radial-gradient(circle at 46px 20px, rgba(255, 255, 255, 0.95) 0 15px, transparent 16px),
+        radial-gradient(circle at 32px 8px, rgba(255, 255, 255, 0.95) 0 16px, transparent 17px),
+        radial-gradient(circle at 0 0, transparent 0 100%);
+      background-size: 240px 120px;
+      background-repeat: repeat-x;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+
+    .track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 88px;
+      background: linear-gradient(180deg, var(--grass) 0 14px, var(--ground) 14px 100%);
+    }
+
+    .track::before {
+      content: "";
+      position: absolute;
+      inset: 30px 0 auto 0;
+      height: 6px;
+      background:
+        repeating-linear-gradient(
+          90deg,
+          rgba(255, 255, 255, 0.14) 0 32px,
+          transparent 32px 64px
+        );
+    }
+
+    .player {
+      position: absolute;
+      left: 120px;
+      width: 54px;
+      height: 72px;
+      bottom: 88px;
+      border-radius: 16px 16px 12px 12px;
+      background: linear-gradient(180deg, #fb923c, #ea580c);
+      box-shadow: inset 0 -10px 0 rgba(0, 0, 0, 0.12);
+    }
+
+    .player::before,
+    .player::after {
+      content: "";
+      position: absolute;
+      background: #1f2937;
+    }
+
+    .player::before {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      top: 14px;
+      right: 12px;
+      box-shadow: -18px 0 0 #1f2937;
+    }
+
+    .player::after {
+      width: 22px;
+      height: 8px;
+      border-radius: 8px;
+      left: 16px;
+      bottom: -6px;
+      box-shadow: 0 20px 0 #1f2937, 16px 20px 0 #1f2937;
+    }
+
+    .obstacle {
+      position: absolute;
+      bottom: 88px;
+      width: 34px;
+      height: 58px;
+      border-radius: 12px 12px 8px 8px;
+      background: linear-gradient(180deg, #16a34a, #166534);
+      box-shadow: inset -6px 0 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .obstacle::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #15803d;
+      top: -10px;
+      left: 8px;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 250, 240, 0.3);
+      pointer-events: none;
+    }
+
+    .panel {
+      pointer-events: auto;
+      text-align: center;
+      background: rgba(255, 252, 245, 0.92);
+      border: 1px solid rgba(107, 79, 58, 0.2);
+      border-radius: 20px;
+      padding: 24px;
+      min-width: min(420px, calc(100% - 32px));
+      box-shadow: 0 20px 40px rgba(31, 41, 55, 0.1);
+    }
+
+    .panel h1 {
+      margin: 0 0 8px;
+      font-size: 1.9rem;
+    }
+
+    .panel p {
+      margin: 8px 0;
+      line-height: 1.7;
+    }
+
+    .panel .danger {
+      color: var(--danger);
+      font-weight: 700;
+    }
+
+    button {
+      margin-top: 14px;
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 22px;
+      font-size: 1rem;
+      font-weight: 700;
+      background: #134e4a;
+      color: #f8fafc;
+      cursor: pointer;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .help {
+      margin-top: 12px;
+      padding: 12px 16px;
+      border-radius: 16px;
+      background: rgba(255, 252, 245, 0.9);
+      border: 1px solid rgba(107, 79, 58, 0.14);
+      line-height: 1.7;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <div>距離: <strong id="score">0 m</strong></div>
+      <div>最高記録: <strong id="best">0 m</strong></div>
+      <div>状態: <strong id="status">待機中</strong></div>
+    </div>
+
+    <div class="game" id="game">
+      <div class="track"></div>
+      <div class="clouds" id="clouds"></div>
+      <div class="player" id="player"></div>
+      <div class="overlay" id="overlay">
+        <div class="panel">
+          <h1 id="panelTitle">ジャンプランナー</h1>
+          <p id="panelText">右から来る障害物をジャンプでよけてください。</p>
+          <p>操作: `スペースキー` または 画面クリック</p>
+          <button id="startButton">ゲーム開始</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="help">
+      プレイヤーは自動で走っている想定です。障害物に当たるまで距離が伸びます。
+    </div>
+  </div>
+
+  <script>
+    const game = document.getElementById("game");
+    const player = document.getElementById("player");
+    const clouds = document.getElementById("clouds");
+    const overlay = document.getElementById("overlay");
+    const startButton = document.getElementById("startButton");
+    const panelTitle = document.getElementById("panelTitle");
+    const panelText = document.getElementById("panelText");
+    const scoreLabel = document.getElementById("score");
+    const bestLabel = document.getElementById("best");
+    const statusLabel = document.getElementById("status");
+
+    const groundY = 88;
+    const gravity = 0.85;
+    const jumpPower = 15.5;
+    const playerX = 120;
+    const playerWidth = 54;
+    const playerHeight = 72;
+
+    let playerY = 0;
+    let velocityY = 0;
+    let running = false;
+    let score = 0;
+    let bestScore = 0;
+    let gameSpeed = 7;
+    let obstacleTimer = 0;
+    let spawnInterval = 92;
+    let animationId = 0;
+    let lastTime = 0;
+    let obstacles = [];
+    let inputLockedUntil = 0;
+    let cloudOffset = 0;
+    let audioContext = null;
+
+    function ensureAudio() {
+      if (!audioContext) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+          return null;
+        }
+        audioContext = new AudioContextClass();
+      }
+
+      if (audioContext.state === "suspended") {
+        audioContext.resume();
+      }
+
+      return audioContext;
+    }
+
+    function playTone(frequency, duration, type, volume, sweepTo) {
+      const context = ensureAudio();
+      if (!context) {
+        return;
+      }
+
+      const oscillator = context.createOscillator();
+      const gainNode = context.createGain();
+      const now = context.currentTime;
+
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, now);
+      if (sweepTo) {
+        oscillator.frequency.exponentialRampToValueAtTime(sweepTo, now + duration);
+      }
+
+      gainNode.gain.setValueAtTime(0.0001, now);
+      gainNode.gain.exponentialRampToValueAtTime(volume, now + 0.02);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      oscillator.connect(gainNode);
+      gainNode.connect(context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + duration);
+    }
+
+    function playJumpSound() {
+      playTone(420, 0.16, "square", 0.05, 620);
+    }
+
+    function playScoreSound() {
+      playTone(740, 0.08, "triangle", 0.025, 820);
+    }
+
+    function playCrashSound() {
+      playTone(180, 0.28, "sawtooth", 0.06, 90);
+    }
+
+    function isInputLocked() {
+      return Date.now() < inputLockedUntil;
+    }
+
+    function showOverlay(title, text, buttonText) {
+      panelTitle.textContent = title;
+      panelText.textContent = text;
+      startButton.textContent = buttonText;
+      overlay.classList.remove("hidden");
+    }
+
+    function hideOverlay() {
+      overlay.classList.add("hidden");
+    }
+
+    function updatePlayer() {
+      velocityY -= gravity;
+      playerY += velocityY;
+
+      if (playerY < 0) {
+        playerY = 0;
+        velocityY = 0;
+      }
+
+      player.style.bottom = `${groundY + playerY}px`;
+    }
+
+    function jump() {
+      if (isInputLocked()) {
+        return;
+      }
+
+      if (!running) {
+        startGame();
+        return;
+      }
+
+      if (playerY === 0) {
+        velocityY = jumpPower;
+        playJumpSound();
+      }
+    }
+
+    function createObstacle() {
+      const obstacle = document.createElement("div");
+      obstacle.className = "obstacle";
+      const width = 28 + Math.random() * 24;
+      const height = 46 + Math.random() * 26;
+      const x = game.clientWidth + 20;
+      obstacle.style.width = `${width}px`;
+      obstacle.style.height = `${height}px`;
+      obstacle.style.left = `${x}px`;
+      obstacle.style.bottom = `${groundY}px`;
+      game.appendChild(obstacle);
+      obstacles.push({ element: obstacle, x, width, height });
+    }
+
+    function intersects(obstacle) {
+      const playerBottom = groundY + playerY;
+      const playerTop = playerBottom + playerHeight;
+      const playerRight = playerX + playerWidth;
+      const obstacleLeft = obstacle.x;
+      const obstacleRight = obstacle.x + obstacle.width;
+      const obstacleBottom = groundY;
+      const obstacleTop = groundY + obstacle.height;
+
+      return (
+        playerRight > obstacleLeft + 6 &&
+        playerX + 8 < obstacleRight &&
+        playerTop > obstacleBottom + 6 &&
+        playerBottom + 6 < obstacleTop
+      );
+    }
+
+    function endGame() {
+      running = false;
+      inputLockedUntil = Date.now() + 1000;
+      statusLabel.textContent = "ゲームオーバー";
+      bestScore = Math.max(bestScore, score);
+      bestLabel.textContent = `${bestScore} m`;
+      playCrashSound();
+      showOverlay("ゲームオーバー", `障害物に当たりました。今回の距離は ${score} m です。`, "もう一度遊ぶ");
+      cancelAnimationFrame(animationId);
+    }
+
+    function clearObstacles() {
+      for (const obstacle of obstacles) {
+        obstacle.element.remove();
+      }
+      obstacles = [];
+    }
+
+    function startGame() {
+      if (isInputLocked()) {
+        return;
+      }
+
+      ensureAudio();
+      clearObstacles();
+      score = 0;
+      playerY = 0;
+      velocityY = 0;
+      gameSpeed = 7;
+      obstacleTimer = 0;
+      spawnInterval = 92;
+      running = true;
+      lastTime = 0;
+      cloudOffset = 0;
+      scoreLabel.textContent = "0 m";
+      statusLabel.textContent = "走行中";
+      hideOverlay();
+      player.style.bottom = `${groundY}px`;
+      clouds.style.backgroundPositionX = "0px";
+      cancelAnimationFrame(animationId);
+      animationId = requestAnimationFrame(loop);
+    }
+
+    function loop(timestamp) {
+      if (!running) {
+        return;
+      }
+
+      if (!lastTime) {
+        lastTime = timestamp;
+      }
+
+      const delta = Math.min(1.5, (timestamp - lastTime) / 16.67);
+      lastTime = timestamp;
+
+      updatePlayer();
+      cloudOffset -= 0.35 * delta;
+      clouds.style.backgroundPositionX = `${cloudOffset}px`;
+
+      obstacleTimer += delta;
+      if (obstacleTimer >= spawnInterval) {
+        createObstacle();
+        obstacleTimer = 0;
+        spawnInterval = 70 + Math.random() * 40;
+      }
+
+      for (let index = obstacles.length - 1; index >= 0; index -= 1) {
+        const obstacle = obstacles[index];
+        obstacle.x -= gameSpeed * delta;
+        obstacle.element.style.left = `${obstacle.x}px`;
+
+        if (intersects(obstacle)) {
+          endGame();
+          return;
+        }
+
+        if (obstacle.x + obstacle.width < -20) {
+          obstacle.element.remove();
+          obstacles.splice(index, 1);
+          playScoreSound();
+        }
+      }
+
+      score += Math.max(1, Math.floor(delta * gameSpeed));
+      scoreLabel.textContent = `${score} m`;
+      gameSpeed += 0.0025 * delta;
+
+      animationId = requestAnimationFrame(loop);
+    }
+
+    startButton.addEventListener("click", startGame);
+
+    window.addEventListener("keydown", (event) => {
+      if (event.code === "Space") {
+        event.preventDefault();
+        jump();
+      }
+    });
+
+    game.addEventListener("click", jump);
+
+    bestLabel.textContent = `${bestScore} m`;
+  </script>
+</body>
+</html>

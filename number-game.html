@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>数当てゲーム</title>
+  <style>
+    :root {
+      --bg1: #f4efe6;
+      --bg2: #e7dcc7;
+      --panel: #fffaf1;
+      --text: #1f2937;
+      --accent: #0f766e;
+      --line: #d9c8ab;
+      --button: #134e4a;
+      --button-text: #f8fafc;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Yu Gothic UI", "Hiragino Sans", sans-serif;
+      color: var(--text);
+      background: linear-gradient(135deg, var(--bg1), var(--bg2));
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .card {
+      width: min(680px, 100%);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 32px;
+      box-shadow: 0 20px 50px rgba(35, 30, 20, 0.14);
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: 2rem;
+    }
+
+    p {
+      line-height: 1.7;
+    }
+
+    .status {
+      margin: 20px 0;
+      padding: 16px;
+      border-radius: 16px;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      font-weight: 700;
+    }
+
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 20px 0 12px;
+    }
+
+    input[type="number"] {
+      flex: 1 1 220px;
+      padding: 14px 16px;
+      font-size: 1rem;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #ffffff;
+    }
+
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      background: var(--button);
+      color: var(--button-text);
+    }
+
+    button.secondary {
+      background: #dbeafe;
+      color: #1e3a8a;
+    }
+
+    .meta {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      color: #374151;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>数当てゲーム</h1>
+    <p>1 から 100 の数字を当ててください。入力して `予想する` を押すと、答えより大きいか小さいかを教えます。</p>
+
+    <div class="status" id="message">ゲーム開始。数字を予想してください。</div>
+
+    <div class="controls">
+      <input id="guessInput" type="number" min="1" max="100" placeholder="1〜100の数字を入力">
+      <button id="guessButton">予想する</button>
+      <button id="resetButton" class="secondary">もう一度遊ぶ</button>
+    </div>
+
+    <div class="meta">
+      <div>試行回数: <strong id="tries">0</strong></div>
+      <div>ヒント: <strong id="hint">まだありません</strong></div>
+    </div>
+  </main>
+
+  <script>
+    const guessInput = document.getElementById("guessInput");
+    const guessButton = document.getElementById("guessButton");
+    const resetButton = document.getElementById("resetButton");
+    const message = document.getElementById("message");
+    const tries = document.getElementById("tries");
+    const hint = document.getElementById("hint");
+
+    let answer = createAnswer();
+    let count = 0;
+    let finished = false;
+
+    function createAnswer() {
+      return Math.floor(Math.random() * 100) + 1;
+    }
+
+    function resetGame() {
+      answer = createAnswer();
+      count = 0;
+      finished = false;
+      tries.textContent = "0";
+      hint.textContent = "まだありません";
+      message.textContent = "新しいゲームを始めました。数字を予想してください。";
+      guessInput.value = "";
+      guessInput.focus();
+    }
+
+    function judgeGuess() {
+      if (finished) {
+        message.textContent = "正解済みです。もう一度遊ぶならリセットしてください。";
+        return;
+      }
+
+      const value = Number(guessInput.value);
+
+      if (!Number.isInteger(value) || value < 1 || value > 100) {
+        message.textContent = "1 から 100 の整数を入力してください。";
+        return;
+      }
+
+      count += 1;
+      tries.textContent = String(count);
+
+      if (value === answer) {
+        finished = true;
+        hint.textContent = "正解";
+        message.textContent = "正解です。おめでとうございます。";
+        return;
+      }
+
+      if (value < answer) {
+        hint.textContent = "もっと大きい数字です";
+        message.textContent = "不正解です。もう少し大きい数字を試してください。";
+      } else {
+        hint.textContent = "もっと小さい数字です";
+        message.textContent = "不正解です。もう少し小さい数字を試してください。";
+      }
+    }
+
+    guessButton.addEventListener("click", judgeGuess);
+    resetButton.addEventListener("click", resetGame);
+    guessInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        judgeGuess();
+      }
+    });
+
+    guessInput.focus();
+  </script>
+</body>
+</html>
