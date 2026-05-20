@@ -20,7 +20,8 @@ body,
 
 body {
   margin: 0;
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior-y: contain;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(244, 240, 232, 0.96)),
     #f4f0e8;
@@ -45,14 +46,15 @@ button {
   display: grid;
   grid-template-columns: 62px minmax(0, 860px);
   justify-content: center;
+  align-items: start;
   gap: 10px;
   min-height: 100dvh;
-  padding: 18px 12px;
+  padding: 10px 8px;
 }
 
 .composer {
   display: flex;
-  min-height: calc(100dvh - 36px);
+  min-height: 0;
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -62,8 +64,8 @@ button {
 
 .app-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
+  justify-content: flex-end;
   gap: 12px;
 }
 
@@ -77,10 +79,7 @@ button {
 }
 
 h1 {
-  margin: 0;
-  color: #142030;
-  font-size: clamp(1.55rem, 7vw, 2.45rem);
-  letter-spacing: 0;
+  display: none;
 }
 
 .clear-button {
@@ -223,8 +222,8 @@ h1 {
 }
 
 .lyrics-stage {
-  min-height: 0;
-  flex: 1;
+  min-height: 340px;
+  flex: none;
   overflow: auto;
   border: 1px solid #d8cfc1;
   border-radius: 8px;
@@ -239,12 +238,12 @@ h1 {
 }
 
 .lyrics-grid {
-  --lyric-font-size: 24px;
+  --lyric-font-size: 14px;
   display: flex;
   align-content: flex-start;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: calc(var(--lyric-font-size) * 0.32) calc(var(--lyric-font-size) * 0.3);
+  gap: calc(var(--lyric-font-size) * 0.26) calc(var(--lyric-font-size) * 0.14);
   padding: 10px 3px 36px;
 }
 
@@ -263,8 +262,8 @@ h1 {
 .lyric-char {
   position: relative;
   display: inline-flex;
-  width: calc(var(--lyric-font-size) * 1.6);
-  height: calc(var(--lyric-font-size) * 2.18);
+  width: calc(var(--lyric-font-size) * 1.42);
+  height: calc(var(--lyric-font-size) * 1.96);
   align-items: center;
   justify-content: center;
   border: 0;
@@ -273,9 +272,9 @@ h1 {
   color: #18212f;
   cursor: pointer;
   font-size: var(--lyric-font-size);
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1;
-  margin: calc(var(--lyric-font-size) * 0.14) calc(var(--lyric-font-size) * 0.08);
+  margin: calc(var(--lyric-font-size) * 0.11) calc(var(--lyric-font-size) * 0.04);
   padding: 0;
 }
 
@@ -318,7 +317,7 @@ h1 {
 
 .voice-edge {
   color: #9d1f1f;
-  font-weight: 900;
+  font-weight: 700;
   text-decoration-line: underline;
   text-decoration-style: wavy;
   text-decoration-color: #d62929;
@@ -368,13 +367,14 @@ h1 {
 
 .tool-palette {
   position: sticky;
-  top: 0;
+  top: 10px;
   order: -1;
   display: grid;
-  height: calc(100dvh - 36px);
+  max-height: calc(100dvh - 20px);
   width: 62px;
-  align-content: center;
+  align-content: start;
   gap: 8px;
+  overflow-y: auto;
   border: 1px solid rgba(30, 42, 54, 0.14);
   border-radius: 8px;
   background: rgba(255, 252, 247, 0.96);
@@ -498,11 +498,12 @@ h1 {
   }
 
   .composer {
-    min-height: calc(100dvh - 52px);
+    min-height: 0;
   }
 
   .tool-palette {
-    height: calc(100dvh - 52px);
+    top: 26px;
+    max-height: calc(100dvh - 52px);
     width: 72px;
     padding-right: 10px;
     padding-left: 10px;
@@ -514,6 +515,7 @@ h1 {
   }
 
   .lyrics-stage {
+    min-height: 420px;
     padding: 24px;
   }
 
@@ -547,5 +549,49 @@ h1 {
 
   .font-size-control {
     grid-template-columns: auto minmax(90px, 1fr) 48px;
+  }
+}
+
+@media (max-height: 560px) {
+  .vocal-app {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .tool-palette {
+    top: 8px;
+    max-height: calc(100dvh - 16px);
+    gap: 6px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .tool-row {
+    gap: 6px;
+  }
+
+  .tool-row + .tool-row {
+    margin-top: 6px;
+    padding-top: 8px;
+  }
+
+  .tool-button {
+    width: 42px;
+    height: 42px;
+  }
+
+  .tool-swatch,
+  .tool-symbol {
+    width: 26px;
+    height: 26px;
+    font-size: 0.92rem;
+  }
+
+  .composer {
+    gap: 10px;
+  }
+
+  .lyrics-input {
+    min-height: 92px;
   }
 }

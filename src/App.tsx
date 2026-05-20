@@ -129,7 +129,7 @@ function createMemo(title: string, lyrics = ""): VocalMemo {
     title,
     lyrics,
     marks: createEmptyMarks(tokens),
-    fontSize: 24,
+    fontSize: 14,
     updatedAt: Date.now(),
   };
 }
@@ -443,7 +443,7 @@ function App() {
             <input
               id="font-size"
               type="range"
-              min="18"
+              min="10"
               max="42"
               step="1"
               value={activeMemo.fontSize}
